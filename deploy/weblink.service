@@ -1,0 +1,25 @@
+[Unit]
+Description=WebLink outbound notification gateway
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=weblink
+Group=weblink
+WorkingDirectory=/var/www/html/WebLinkApp
+EnvironmentFile=/etc/weblink/weblink.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/weblink/venv/bin/python /var/www/html/WebLinkApp/main.py --address=127.0.0.1 --port=59100 --workers=6
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/www/html/WebLinkApp/python_applogs
+
+[Install]
+WantedBy=multi-user.target

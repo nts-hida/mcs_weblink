@@ -1,0 +1,85 @@
+# WebLink 共通アプリ
+
+WebLink1・WebLink2から取り込んだ同一コードを、Python 3.12用に統合したリポジトリです。
+認証情報や鍵を含む旧ソースをGit履歴へ取り込まず、外部設定へ分離した版から管理します。
+
+## 実行環境
+
+- AlmaLinux 10.2、Python 3.12.15
+- Tornado 6.6、PyMongo 4.19.0、Requests 2.34.2
+- 依存の正本は、weblink11で試験した `requirements.lock`
+- アプリは `weblink` ユーザー、`127.0.0.1:59100` で実行
+- 検証用nginxは `127.0.0.1:8080` のみで受信
+
+```bash
+/opt/weblink/venv/bin/python -m pip install -r requirements.lock
+/opt/weblink/venv/bin/python -m pip check
+/opt/weblink/venv/bin/python -B -m unittest discover -s tests -v
+```
+
+## 認証情報と設定
+
+`.env.example` を設定名の一覧として使用してください。これはsystemdの
+`EnvironmentFile` 形式で、アプリが `.env` ファイルを直接読む方式ではありません。
+
+実際の値は `/etc/weblink/weblink.env`、APNs秘密鍵は
+`/etc/weblink/credentials/apns-auth-key.p8` に配置します。
+いずれも `root:weblink`、0640、親ディレクトリは0750です。
+設定ファイルと秘密鍵はGit管理しません。ログにも認証情報・宛先・通知本文を出力しません。
+
+`WEBLINK_ENABLE_DELIVERY=0` が初期値です。この状態では認証済みPOSTも
+HTTP 503 / `delivery_disabled` となり、DB参照やプロバイダー呼び出しに進みません。
+`GET /out_bound` は従来の文字列を返すだけで送信しません。
+実送信試験の宛先・環境を決定するまで、この設定を変更しないでください。
+
+MongoDBのTLSは既存構成に合わせて既定値0です。TLSを使用する場合は
+`MONGODB_TLS=1` と接続先の証明書・名前解決を別途確認します。
+
+## 旧コードからの変更
+
+- 受信認証、MongoDB、SMS、APNs、旧FCMの設定を環境変数へ分離。
+- MongoClientをモジュール読込み時に作らず、fork後の各ワーカーで作成。
+- IPv4へのグローバルな名前解決の書換えと、TLS検証の無効化を撤去。
+- PyMongoの `count()` / `insert()` を `count_documents()` / `insert_one()` へ変更。
+- 未使用のBeautifulSoup・pykfなどのimportと依存を除去。
+- モバイルAPNs送信メソッドの `self` とトークン整形呼出しを修正。
+- 古い `gobiko.apns` / `hyper` を、HTTPX HTTP/2とES256署名のAPNs処理へ置換。
+- サイレント通知にはbackground / priority 5のAPNsヘッダーを指定。
+- sandboxへの再試行は明示的なトークン・環境拒否時だけに限定。タイムアウト時は再送しない。
+- 不正JSON・型・ObjectIdを検証し、受信本文の上限を1MiBに制限。
+
+正常な入力と従来の業務エラーでは、既存のJSON項目と応答コードを維持しています。
+不正JSON・型はHTTP 400、送信無効時はHTTP 503となります。
+通知プロバイダーが実際に受理したことを保証するAPIへ変更したわけではありません。
+従来の非同期送信と応答タイミングは維持しています。
+
+## GitHubと配備
+
+リポジトリのURL確定後、この共通コードだけをpushします。元サーバーごとの
+コピー、実際の設定ファイル、APNs鍵、サーバー構成書は含めません。
+
+サーバー側はWebルート外の `/opt/weblink/source` に、読み取り専用Deploy Keyで
+cloneする方式を使用します。GitHub Actionsは構文・依存・オフライン試験を実行し、
+サーバーへのSSHや通知送信は行いません。
+
+配備はレビュー済みの40桁commit SHAを指定し、次の順序で行います。
+
+1. GitHub上の対象commitとCI成功を確認し、サーバー側cloneで取得する。
+2. 停止状態のアプリに対し、対象commitを一時ディレクトリへ展開して試験する。
+3. `requirements.lock` でvenvを再現する。
+4. `main.py`・`runtime_config.py`・`apns_client.py`・`static/` とlockを配備する。
+5. `/etc/weblink/` とログは配備対象にせず、`.git` をWebルートへ置かない。
+6. 配備SHAを記録し、送信無効のままローカル確認を行う。
+7. 本番切替と実送信試験は、承認済みの環境・宛先・接続元が決まってから実施する。
+
+今回の配置は、GitHub準備前の初期構築用コピーです。GitHubからの取得・配備は未実施です。
+
+## 本番稼働前に残る確認
+
+- APNsは署名・TLS・HTTP/2・モック試験まで。実端末への着信は未確認。
+- SMSはTLS到達とモックの要求・応答まで。実宛先への送信は未確認。
+- FCMは旧API経路を維持したモック試験まで。現行の利用有無とHTTP v1対応要否を確認する。
+- MongoDBは認証付きpingとバージョン取得まで。業務データの参照・書込み試験は未実施。
+- WebFront側からの到達・本番受信元・切替URL・LBの構成と切戻し手順を確定する。
+
+元コードの比較結果は [SOURCE_COMPARISON.md](docs/SOURCE_COMPARISON.md) を参照してください。

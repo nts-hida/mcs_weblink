@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.env
+!.env.example
+credentials/
+*.p8
+*.pem
+*.p12
+*.key
+python_applogs/
+*.log
+.private/
+.DS_Store
