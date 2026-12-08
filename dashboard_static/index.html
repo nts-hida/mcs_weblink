@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>WebLink · Operations</title>
+    <link rel="icon" href="/ops/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/ops/assets/dashboard.css" />
+    <script defer src="/ops/assets/dashboard.js"></script>
+  </head>
+  <body>
+    <aside class="sidebar">
+      <a class="brand" href="/ops/" aria-label="WebLink 運用ダッシュボード"
+        ><span class="brand-mark">W<span>↗</span></span
+        ><span>WebLink<small>OPERATIONS</small></span></a
+      >
+      <div class="node-tag">
+        <span class="dot blue"></span
+        ><span>WEBLINK_11<small id="sidebar-host">接続を確認中</small></span
+        ><span class="node-count">01</span>
+      </div>
+      <p class="nav-label">WORKSPACE</p>
+      <nav aria-label="運用メニュー">
+        <button
+          class="nav-item selected"
+          data-tab="summary"
+          aria-current="page"
+        >
+          <span aria-hidden="true">◫</span>概要
+        </button>
+        <button class="nav-item" data-tab="apps">
+          <span aria-hidden="true">▤</span>サービス・プロセス
+        </button>
+        <button class="nav-item" data-tab="logs">
+          <span aria-hidden="true">≡</span>ログ
+        </button>
+        <button class="nav-item" data-tab="database">
+          <span aria-hidden="true">▱</span>データベース
+        </button>
+        <button class="nav-item" data-tab="orders">
+          <span aria-hidden="true">▦</span>注文・関連履歴
+        </button>
+        <button class="nav-item" data-tab="schedules">
+          <span aria-hidden="true">◷</span>定期処理
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="lock-icon" aria-hidden="true">◇</span>
+        <div>閲覧専用<small>操作・通知送信はできません</small></div>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <span class="breadcrumb">Infrastructure <span>/</span> WEBLINK_11</span
+        ><span class="user" id="current-user">認証を確認中</span>
+      </header>
+      <main>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">WEBLINK OPERATIONS</div>
+            <h1 id="page-title">ノードの概要</h1>
+            <p id="page-description">
+              サービスと接続の状態を、ひとつずつ確認できます。
+            </p>
+          </div>
+          <button id="refresh" class="button primary">↻ 更新</button>
+        </div>
+        <div class="context-bar">
+          <span
+            ><span class="dot blue"></span
+            ><strong id="node-id">weblink11</strong
+            ><span id="hostname">—</span></span
+          ><span id="freshness" role="status" aria-live="polite">未取得</span>
+        </div>
+        <div id="error-banner" class="banner error" role="alert" hidden></div>
+        <section
+          id="panel-summary"
+          class="panel active"
+          aria-label="ノード概要"
+        >
+          <div class="metric-grid">
+            <article class="metric">
+              <span class="metric-label">通知送信の許可</span
+              ><strong id="metric-delivery">取得中</strong>
+              <p>業務アプリの起動状態とは別の設定です</p>
+            </article>
+            <article class="metric">
+              <span class="metric-label"
+                >CPU 負荷 <span>1 / 5 / 15分</span></span
+              ><strong id="metric-load">—</strong>
+              <p id="metric-uptime">稼働時間は未取得</p>
+            </article>
+            <article class="metric">
+              <span class="metric-label">メモリ使用量</span
+              ><strong id="metric-memory">—</strong>
+              <div class="meter"><span id="memory-meter"></span></div>
+              <p id="memory-detail">取得不可</p>
+            </article>
+            <article class="metric">
+              <span class="metric-label">ディスク使用量 <span>/</span></span
+              ><strong id="metric-disk">—</strong>
+              <div class="meter"><span id="disk-meter"></span></div>
+              <p id="disk-detail">取得不可</p>
+            </article>
+          </div>
+          <div class="two-column">
+            <article class="card">
+              <div class="card-heading">
+                <h2>接続と待受</h2>
+                <span class="tag">個別の指標</span>
+              </div>
+              <div id="connections"></div>
+              <p class="card-note">
+                固定GETの応答は、DB接続や通知先の正常性を保証しません。
+              </p>
+            </article>
+            <article class="card">
+              <div class="card-heading">
+                <h2>配備・時刻同期</h2>
+                <span class="tag">このノード</span>
+              </div>
+              <dl class="details" id="deployment"></dl>
+            </article>
+          </div>
+          <article class="card">
+            <div class="card-heading">
+              <div>
+                <h2>外部通知サービス</h2>
+                <p>設定・疎通・受理・着信を分けて表示します。</p>
+              </div>
+              <span class="tag">自動送信なし</span>
+            </div>
+            <div class="provider-grid" id="providers"></div>
+          </article>
+        </section>
+        <section id="panel-apps" class="panel" aria-label="サービスとプロセス">
+          <article class="card">
+            <div class="card-heading">
+              <h2>システムサービス</h2>
+              <span class="tag">閲覧のみ · 4 services</span>
+            </div>
+            <div id="apps-table" class="table-wrap"></div>
+            <p class="card-note">
+              MainPIDは親プロセスです。プロセス数はcgroup全体を表し、ワーカー数とは区別します。
+            </p>
+          </article>
+          <div id="process-detail" class="card" hidden></div>
+        </section>
+        <section id="panel-logs" class="panel" aria-label="ログ">
+          <article class="card">
+            <div class="card-heading">
+              <h2>Journal</h2>
+              <span class="tag">手動更新 · 最大500行</span>
+            </div>
+            <form id="log-form" class="filter-bar">
+              <label
+                >サービス<select id="log-unit">
+                  <option value="weblink">WebLink</option>
+                  <option value="nginx">nginx</option>
+                  <option value="crond">crond</option>
+                  <option value="dashboard">Dashboard</option>
+                </select></label
+              ><label
+                >行数<select id="log-lines">
+                  <option>100</option>
+                  <option selected>200</option>
+                  <option>500</option>
+                </select></label
+              ><label class="grow"
+                >表示文の検索<input
+                  id="log-search"
+                  maxlength="120"
+                  placeholder="表示が許可されたメッセージを検索" /></label
+              ><button class="button" type="submit">取得</button>
+            </form>
+            <p class="privacy-note">
+              個人情報・秘密値を含む可能性がある自由文は非表示です。許可済みの定型文と時刻・重要度を表示します。
+            </p>
+            <div id="logs-result" class="log-view empty">
+              「取得」でログを読み込みます。
+            </div>
+          </article>
+        </section>
+        <section id="panel-database" class="panel" aria-label="データベース">
+          <div id="db-status" class="banner neutral">
+            専用の読み取り接続は未確認です。
+          </div>
+          <article class="card">
+            <div class="card-heading">
+              <h2>許可データの完全一致検索</h2>
+              <span class="tag">読取り専用</span>
+            </div>
+            <form id="db-form" class="filter-bar">
+              <label>データベース<select id="db-name"></select></label
+              ><label>Collection<select id="db-collection"></select></label
+              ><label>項目<select id="db-field"></select></label
+              ><label class="grow"
+                >完全一致する値<input
+                  id="db-value"
+                  maxlength="256"
+                  placeholder="空欄でフィルターなし" /></label
+              ><label
+                >値の型<select id="db-type">
+                  <option value="string">文字列</option>
+                  <option value="number">数値</option>
+                  <option value="boolean">真偽値</option>
+                </select></label
+              ><label
+                >件数<select id="db-limit">
+                  <option>30</option>
+                  <option>50</option>
+                  <option>100</option>
+                </select></label
+              ><button class="button" type="submit">検索</button>
+            </form>
+            <p class="privacy-note">
+              公開を許可した列だけを表示します。全件件数・任意query・全件exportは提供しません。
+            </p>
+            <div id="db-result" class="empty">
+              DB・Collection・表示項目の公開設定が必要です。
+            </div>
+          </article>
+        </section>
+        <section id="panel-orders" class="panel" aria-label="注文と関連履歴">
+          <div class="banner neutral">
+            注文と関連履歴の参照です。通知の受理・配信成功を示す台帳ではありません。
+          </div>
+          <article class="card">
+            <div class="card-heading">
+              <h2>直近の注文</h2>
+              <form id="orders-form" class="inline-form">
+                <label
+                  >取得件数<select id="orders-limit">
+                    <option>50</option>
+                    <option>100</option>
+                  </select></label
+                ><button class="button" type="submit">取得</button>
+              </form>
+            </div>
+            <div id="orders-result" class="empty">
+              DB管理者による参照範囲・日時型・索引の確認後に利用できます。
+            </div>
+          </article>
+          <article id="order-detail" class="card" hidden></article>
+        </section>
+        <section id="panel-schedules" class="panel" aria-label="定期処理">
+          <div class="banner neutral">
+            crontab・Timerは閲覧専用です。編集・手動実行はできません。
+          </div>
+          <article class="card">
+            <div class="card-heading">
+              <h2>Crontab</h2>
+              <span class="tag">引数・環境値は非表示</span>
+            </div>
+            <div id="cron-result" class="empty">手動更新で読み込みます。</div>
+          </article>
+          <article class="card">
+            <div class="card-heading">
+              <h2>Systemd timers</h2>
+              <span class="tag">前回 / 次回</span>
+            </div>
+            <div id="timers-result" class="empty">手動更新で読み込みます。</div>
+          </article>
+        </section>
+        <footer>
+          WEBLINK_11 <span>·</span> 閲覧専用ダッシュボード
+          <span>·</span> 取得不可の項目は正常と判定しません
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,32 @@
+[Unit]
+Description=WebLink operations dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=weblink-dashboard
+Group=weblink-dashboard
+WorkingDirectory=/opt/weblink/dashboard
+EnvironmentFile=/etc/weblink-dashboard/dashboard.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/weblink/dashboard-venv/bin/python -B /opt/weblink/dashboard/ops_dashboard.py --address=127.0.0.1 --port=64800
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=weblink-ops-dashboard
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Deliberately false: the fixed read-only sudo helper needs setuid. Do not add
+# systemd sandbox options which implicitly enable NoNewPrivileges without an
+# on-host sudo/helper acceptance test. No business/journal group is granted.
+NoNewPrivileges=false
+ReadWritePaths=/run/sudo
+
+[Install]
+WantedBy=multi-user.target

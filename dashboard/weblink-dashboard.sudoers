@@ -1,0 +1,5 @@
+Defaults:weblink-dashboard env_reset
+Defaults:weblink-dashboard secure_path="/usr/sbin:/usr/bin:/sbin:/bin"
+# Arguments are validated again inside this root-owned, isolated helper.
+# No operation capable of modifying a unit, file, DB or delivery flag exists.
+weblink-dashboard ALL=(root) NOPASSWD: /usr/local/sbin/weblink-dashboard-admin summary, /usr/local/sbin/weblink-dashboard-admin apps, /usr/local/sbin/weblink-dashboard-admin schedules, /usr/local/sbin/weblink-dashboard-admin logs *

@@ -74,6 +74,22 @@ cloneする方式を使用します。GitHub Actionsは構文・依存・オフ�
 
 今回の配置は、GitHub準備前の初期構築用コピーです。GitHubからの取得・配備は未実施です。
 
+## 閲覧専用の運用ダッシュボード
+
+業務アプリとは別のユーザー・venv・プロセスで動くダッシュボードを追加しています。
+概要、固定4サービスとプロセス、Journal、cron/Timer、許可DBの完全一致検索、
+注文・関連履歴を提供します。初期設定では操作・DB公開・peerは無効です。
+通知送信機能はありません。業務 `main.py` はimportしません。
+
+導入・権限・未設定項目・切戻しは [OPS_DASHBOARD.md](docs/OPS_DASHBOARD.md) を参照してください。
+ダッシュボード追加からはGitHub経由で配備し、ローカルコピーで導入しません。
+
+```bash
+python3.12 -m venv .venv-dashboard
+.venv-dashboard/bin/python -m pip install -r dashboard/requirements.lock
+.venv-dashboard/bin/python -B -m unittest discover -s tests -p 'test_dashboard_*.py' -v
+```
+
 ## 本番稼働前に残る確認
 
 - APNsは署名・TLS・HTTP/2・モック試験まで。実端末への着信は未確認。
