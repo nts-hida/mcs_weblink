@@ -10,6 +10,7 @@ SSH後suで両台の `nginx -T` と待受を確認しました。nginx.confは�
 
 | 項目 | 既存WebLink1・2 | WebLink11の本番用候補 |
 |---|---|---|
+| nginx版 | WebLink1: 1.23.2 / WebLink2: 1.23.3 | 1.26.3、適用済みAlmaLinux修正版RPMを維持 |
 | 受信 | HTTP、IPv4 80番、Host指定なし | HTTP 80番、server_name _ |
 | Python上流 | 127.0.0.1:59100 | 127.0.0.1:59100 |
 | 転送先URL | location / → upstream frontends | /out_bound完全一致 → 専用upstream、URIを保持 |
