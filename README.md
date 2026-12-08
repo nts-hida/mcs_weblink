@@ -114,6 +114,9 @@ cloneする方式を使用します。GitHub Actionsは構文・依存・オフ�
 nginxの本番用候補と未有効化での準備方法は [NGINX_PRODUCTION.md](docs/NGINX_PRODUCTION.md)
 を参照してください。旧2台の設定を基に用意し、検証用listenerとは別に管理します。
 
+旧2台のcronと無効状態での保管は [CRON_MIGRATION.md](docs/CRON_MIGRATION.md) を参照してください。
+通知アプリの起動はsystemdに統一し、旧rootの@reboot cronとの二重起動を避けます。
+
 ## 閲覧専用の運用ダッシュボード
 
 業務アプリとは別のユーザー・venv・プロセスで動くダッシュボードを追加しています。

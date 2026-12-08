@@ -1,0 +1,8 @@
+# Reference only. Every line is intentionally a comment.
+# Legacy WebLink1 and WebLink2 had the same root @reboot entry:
+# @reboot python /var/www/html/WebLinkApp/main.py
+#
+# Do not install this as an active crontab or under /etc/cron.d.
+# The replacement uses weblink.service with the dedicated weblink user and venv.
+# Keep that service disabled until startup is separately authorized.
+# Never enable this legacy cron alongside the replacement systemd service.
