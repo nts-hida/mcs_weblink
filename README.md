@@ -1,7 +1,42 @@
-# WebLink 共通アプリ
+# WebLink11 サーバーアプリケーション群
 
-WebLink1・WebLink2から取り込んだ同一コードを、Python 3.12用に統合したリポジトリです。
-認証情報や鍵を含む旧ソースをGit履歴へ取り込まず、外部設定へ分離した版から管理します。
+WebLink11へ配置するアプリケーション群を、1つのGitHubリポジトリで管理します。
+WebLink1・WebLink2のPythonコードを統合した通知アプリと、運用ダッシュボードの両方を含みます。
+現在のローカルフォルダ `weblink-app/` が、このリポジトリのルートです。
+認証情報や鍵は外部設定へ分離し、旧ソースの原本はリポジトリ外に保全しています。
+
+## リポジトリ全体の管理範囲
+
+| アプリケーション | 主なコード | unit | サーバー上の配置先 |
+|---|---|---|---|
+| WebLink通知アプリ（旧2台の統合版） | main.py、runtime_config.py、apns_client.py、static/ | weblink.service | /var/www/html/WebLinkApp/ |
+| 運用ダッシュボード | ops_dashboard.py、dashboard_core.py、dashboard_static/ | weblink-ops-dashboard.service | /opt/weblink/dashboard/ |
+
+両アプリのコード・画面・依存lock・systemd/nginx設定例・導入スクリプト・試験・運用資料を
+同じリポジトリに含め、共通のcommit履歴とCIで管理します。
+今後WebLink11向けのアプリを追加する場合も、このリポジトリへ追加します。
+
+```text
+weblink-app/                     リポジトリルート（.gitはここに1つ）
+├── main.py                     通知アプリ
+├── runtime_config.py
+├── apns_client.py
+├── static/
+├── requirements.in / requirements.lock
+├── ops_dashboard.py            運用ダッシュボード
+├── dashboard_core.py
+├── dashboard_static/
+├── dashboard/                  Dashboard用lock・設定例
+├── deploy/                     通知アプリ用設定例
+├── scripts/                    導入・検証・限定helper
+├── tests/                      両アプリの試験
+├── docs/                       共通の運用資料
+└── .github/workflows/           共通CI
+```
+
+サーバー上では各アプリを専用ユーザー・専用venv・専用unitで実行します。
+1つの管理cloneから、各アプリに必要なファイルを所定の配置先へ配備し、配備SHAをアプリごとに記録します。
+実際のenv、認証情報、秘密鍵、ログ、DBデータ、venv本体はサーバー側で管理します。
 
 ## 実行環境
 
@@ -55,14 +90,16 @@ MongoDBのTLSは既存構成に合わせて既定値0です。TLSを使用する
 
 ## GitHubと配備
 
-リポジトリのURL確定後、この共通コードだけをpushします。元サーバーごとの
-コピー、実際の設定ファイル、APNs鍵、サーバー構成書は含めません。
+リポジトリのURL確定後、通知アプリ・運用ダッシュボードと付属ファイルを含む
+このリポジトリ全体をpushします。元サーバーごとの原本、実際の設定ファイル、
+APNs鍵、サーバー構成書は含めません。
 
 サーバー側はWebルート外の `/opt/weblink/source` に、読み取り専用Deploy Keyで
 cloneする方式を使用します。GitHub Actionsは構文・依存・オフライン試験を実行し、
 サーバーへのSSHや通知送信は行いません。
 
-配備はレビュー済みの40桁commit SHAを指定し、次の順序で行います。
+配備はレビュー済みの40桁commit SHAと対象アプリを指定します。
+通知アプリの配備は次の順序で行います。
 
 1. GitHub上の対象commitとCI成功を確認し、サーバー側cloneで取得する。
 2. 停止状態のアプリに対し、対象commitを一時ディレクトリへ展開して試験する。
