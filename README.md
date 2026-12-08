@@ -38,6 +38,38 @@ weblink-app/                     リポジトリルート（.gitはここに1つ
 1つの管理cloneから、各アプリに必要なファイルを所定の配置先へ配備し、配備SHAをアプリごとに記録します。
 実際のenv、認証情報、秘密鍵、ログ、DBデータ、venv本体はサーバー側で管理します。
 
+## 通知の業務上の用途
+
+運用上の位置付けは次のとおりです。「A/B」の呼び方と、既存APIのclass値を区別します。
+
+| 業務上の区分 | 用途 | /out_boundのclass |
+|---|---|---|
+| A: APNsプッシュ | タクシー会社側の配車注文引受処理に関する通知を、加盟店側のOA端末へ送る | A |
+| B: 空電プッシュ | NTTドコモビジネスXが提供するSMSサービスを使い、指定携帯電話へキャリアごとのメッセージ仕様に合わせて本文を送る | K |
+| 旧Firebase/FCM | 現在は使用していない認識。実利用の最終確認は未了で、互換コードを残している | F |
+
+Aの加盟店向け送信では `MerchantBaseData` の `apple_notif_token_array` と
+`sound_setting` を参照し、`APNS_OA_*` の資格情報を使います。
+配車受付・引受完了・キャンセル等の状態を通知します。
+通常のAPP端末向け分岐も既存互換コードとして残っていますが、今回の加盟店テストはOA向けです。
+
+Bの既存実装は、同じ本文を `DocomoMessage` / `SoftbankMessage` / `RakutenMessage` /
+`AuMessage` / `OptionMessage` に設定して送信します。テストツールもこの形式を使います。
+キャリア仕様の独自推測による本文の変換・分割は行いません。
+
+## A/Bの通知テストツール
+
+[scripts/test_notifications.py](scripts/test_notifications.py) は独立したCLIです。
+
+- A: `loginid`の完全一致で加盟店を1件に特定し、そのレコードのプッシュトークンへ送信。
+- B: 指定電話番号1件へ、指定した本文をSMS送信。
+- 通常はプレビュー。`--send`を付けた実行だけが実送信する。
+- 業務アプリ・Dashboardを起動せず、`WEBLINK_ENABLE_DELIVERY`、DB、cron、unitを変更しない。
+- FCMのテスト機能は提供しない。
+
+APNsのプレビューは加盟店検索のためDBへ接続します。実DBを使う際はその接続経路が必要です。
+使い方・配備先・送信結果の意味は [NOTIFICATION_TEST_TOOL.md](docs/NOTIFICATION_TEST_TOOL.md) を参照してください。
+
 ## 実行環境
 
 - AlmaLinux 10.2、Python 3.12.15
@@ -138,7 +170,7 @@ python3.12 -m venv .venv-dashboard
 
 - APNsは署名・TLS・HTTP/2・モック試験まで。実端末への着信は未確認。
 - SMSはTLS到達とモックの要求・応答まで。実宛先への送信は未確認。
-- FCMは旧API経路を維持したモック試験まで。現行の利用有無とHTTP v1対応要否を確認する。
+- FCMは現在未使用の認識で互換コードを保持。実利用を最終確認し、再利用する場合にHTTP v1対応要否を確認する。
 - MongoDBは認証付きpingとバージョン取得まで。業務データの参照・書込み試験は未実施。
 - WebFront側からの到達・本番受信元・切替URL・LBの構成と切戻し手順を確定する。
 
