@@ -35,7 +35,7 @@ class PolicyTests(unittest.TestCase):
     def test_empty_collection_or_policy_never_means_all(self):
         for changes in [{'collections': frozenset(), 'policies': {}}, {'policies': {}}]:
             reader = DatabaseReader(config(**changes))
-            self.assertEqual(reader.metadata(), {'enabled': False, 'databases': []})
+            self.assertEqual(reader.metadata(), {'enabled': False, 'date_mode': 'unconfirmed', 'databases': []})
             with self.assertRaises(DashboardError):
                 reader.documents('Approved', 'OrderData')
 
@@ -64,11 +64,19 @@ class PolicyTests(unittest.TestCase):
                             'name': '山田太郎', 'address': '東京都新宿区', 'body': '通知本文',
                             'phone': '090-1234-5678', 'order_number': '09012345678',
                             'misc': '<script>alert(1)</script>', 'time': dt.datetime(2026, 1, 1),
-                            '_id': ObjectId('a' * 24)})
+                            '_id': ObjectId('a' * 24)}, date_mode='jst_wall_clock')
         result = json.dumps(value, ensure_ascii=False)
         for private in ['synthetic-password', 'synthetic-token', '山田太郎', '東京都', '通知本文', '09012345678', '<script>']:
             self.assertNotIn(private, result)
-        self.assertTrue(value['time'].endswith('+00:00'))
+        self.assertTrue(value['time'].endswith('+09:00'))
+
+    def test_db_dates_do_not_apply_an_unconfirmed_nine_hour_shift(self):
+        value = dt.datetime(2026, 12, 8, 14, 0, tzinfo=dt.timezone.utc)
+        self.assertEqual(safe_value(value), '[日時基準未確認]')
+        self.assertEqual(safe_value(value, date_mode='jst_wall_clock'), '2026-12-08T14:00:00+09:00')
+        self.assertEqual(safe_value(value, date_mode='utc_instant'), '2026-12-08T23:00:00+09:00')
+        from dashboard_core import now
+        self.assertTrue(now().endswith('+09:00'))
 
     def test_origin_and_config_safety(self):
         for origin in ['http://example.invalid', 'https://example.invalid/path', 'https://user:pass@example.invalid', 'file:///tmp/a']:
@@ -139,7 +147,7 @@ class DatabaseTests(unittest.TestCase):
         self.factory.assert_not_called()
 
     def test_order_detail_uses_fixed_filters_and_never_claims_delivery(self):
-        reader = DatabaseReader(config(order_database='Approved', order_schema_confirmed=True))
+        reader = DatabaseReader(config(order_database='Approved', order_schema_confirmed=True, db_date_mode='jst_wall_clock'))
         with patch.object(reader, 'documents', side_effect=[{'documents': [{'_id': 'a' * 24}]}, {'documents': [{'link_flg': 1}], 'truncated': False}]) as find:
             result = reader.orders(identifier='a' * 24)
         self.assertEqual(result['notification_evidence'], 'unknown')

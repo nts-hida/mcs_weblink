@@ -18,7 +18,10 @@
 独自の毎分・毎時バッチなどは見つかりませんでした。
 秘密値や通知先になり得るMAILTOの実値は、このリポジトリへ転記しません。
 
-## OS標準のcron
+## 管理者が設置した定期処理（変更・移設対象外）
+
+以下はサーバー管理者が設置・管理する処理です。今回の作業では停止・変更・移設しません。
+確認一覧として記録し、WebLink11への保管対象にも含めません。
 
 | 場所 | 内容 | 旧2台 |
 |---|---|---|
@@ -40,16 +43,16 @@ systemd-tmpfiles-cleanの4つのsystemd timerもありました。
 
 ## WebLink11への持込み方法
 
-旧ユーザーcrontab・システムcron・periodicスクリプトを、root専用の
-`/etc/weblink/prepared-cron/` 配下に保管します。ファイル名は `.disabled.txt` とし、
-原本の各行にも `# ` を付けています。元ファイルへの書込み・crontab登録・cron.dへの追加・
-実行権限付与は行いません。rawの調査記録はローカルの権限を絞った領域に保全します。
+保管するのはWebLink固有の起動登録1件だけです。管理者のシステムcron・periodicスクリプト・
+timer・MAILTO設定を移設しません。root専用の `/etc/weblink/prepared-cron/` 配下に、
+全行コメントの `.disabled.txt` として保管します。元ファイルへの書込み・crontab登録・
+cron.dへの追加・実行権限付与は行いません。調査記録はローカルの権限を絞った領域に保全します。
 
 Gitには安全な共通の参照例だけを
 `deploy/cron/weblink-legacy-root.crontab.disabled` として含めています。
 
 WebLink11には既に新OSの0hourly/anacronと、logrotate、raid-check等を含む
-systemd timerが存在します。これらのOS標準処理は維持し、旧OSの設定を重ねて有効化しません。
+systemd timerが存在します。これらの管理者設定は維持し、旧OSの設定を重ねて有効化しません。
 旧OSのcron.daily/logrotateやraid-check cronを登録すると、新OSのtimerと重複するおそれがあります。
 
 ## 起動方式と将来の有効化

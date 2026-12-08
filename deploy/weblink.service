@@ -11,6 +11,7 @@ WorkingDirectory=/var/www/html/WebLinkApp
 EnvironmentFile=/etc/weblink/weblink.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TZ=Asia/Tokyo
 ExecStart=/opt/weblink/venv/bin/python /var/www/html/WebLinkApp/main.py --address=127.0.0.1 --port=59100 --workers=6
 Restart=on-failure
 RestartSec=5s

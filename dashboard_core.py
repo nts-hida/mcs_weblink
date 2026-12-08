@@ -22,6 +22,7 @@ UNITS = {
 }
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_DOCUMENTS = 100
+JST = dt.timezone(dt.timedelta(hours=9), 'JST')
 SAFE_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,63}\Z')
 PRIVATE_FIELD = re.compile(
     r'pass|secret|token|credential|authorization|private.?key|api.?key|'
@@ -44,7 +45,7 @@ class DashboardError(Exception):
 
 
 def now():
-    return dt.datetime.now(dt.timezone.utc).isoformat()
+    return dt.datetime.now(JST).isoformat()
 
 
 def bounded_int(value, default=30, maximum=100):
@@ -58,7 +59,7 @@ def bounded_int(value, default=30, maximum=100):
     return number
 
 
-def safe_value(value, depth=0, budget=None):
+def safe_value(value, depth=0, budget=None, date_mode='unconfirmed'):
     """Never serialize unapproved fields, arbitrary objects, binary or free text."""
     if budget is None:
         budget = [200]
@@ -66,15 +67,25 @@ def safe_value(value, depth=0, budget=None):
     if depth > 5 or budget[0] < 0:
         return '[非表示]'
     if isinstance(value, dict):
-        return {str(k)[:64]: '[非表示]' if PRIVATE_FIELD.search(str(k)) else safe_value(v, depth + 1, budget)
+        return {str(k)[:64]: '[非表示]' if PRIVATE_FIELD.search(str(k)) else safe_value(v, depth + 1, budget, date_mode)
                 for k, v in list(value.items())[:30]}
     if isinstance(value, (list, tuple)):
-        return [safe_value(v, depth + 1, budget) for v in value[:100]]
+        return [safe_value(v, depth + 1, budget, date_mode) for v in value[:100]]
     if isinstance(value, ObjectId):
         return str(value)
     if isinstance(value, dt.datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=dt.timezone.utc)
+        if date_mode == 'unconfirmed':
+            return '[日時基準未確認]'
+        if date_mode == 'jst_wall_clock':
+            # Legacy naive datetime.now() values may have been encoded by
+            # PyMongo as UTC while retaining the JST wall-clock numbers.
+            value = value.replace(tzinfo=JST)
+        elif date_mode == 'utc_instant':
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=dt.timezone.utc)
+            value = value.astimezone(JST)
+        else:
+            return '[日時基準未確認]'
         return value.isoformat()
     if value is None or isinstance(value, (bool, int)):
         return value
@@ -133,8 +144,11 @@ class Config:
     policies: dict = field(default_factory=dict)
     order_database: str = ''
     order_schema_confirmed: bool = False
+    db_date_mode: str = 'unconfirmed'
 
     def __post_init__(self):
+        if self.db_date_mode not in {'unconfirmed', 'jst_wall_clock', 'utc_instant'}:
+            raise DashboardError('invalid_database_date_mode')
         if len(self.cookie_secret) < 32:
             raise DashboardError('cookie_secret_required')
         if self.node_id != 'weblink11' or self.node_label != 'WEBLINK_11':
@@ -202,6 +216,7 @@ class Config:
             databases=databases, collections=frozenset(pairs), policies=policies,
             order_database=env.get('WEBLINK_DASHBOARD_ORDER_DATABASE', ''),
             order_schema_confirmed=env.get('WEBLINK_DASHBOARD_ORDER_SCHEMA_CONFIRMED', 'false') == 'true',
+            db_date_mode=env.get('WEBLINK_DASHBOARD_DB_DATE_MODE', 'unconfirmed'),
         )
 
     @property
@@ -282,7 +297,7 @@ class DatabaseReader:
         return dict(result, cached=False)
 
     def metadata(self):
-        return {'enabled': self.config.database_enabled, 'databases': [
+        return {'enabled': self.config.database_enabled, 'date_mode': self.config.db_date_mode, 'databases': [
             {'database': db, 'collections': [
                 {'collection': coll, 'fields': list(policy.fields), 'query_fields': list(policy.query_fields)}
                 for (database, coll), policy in sorted(self.config.policies.items()) if database == db]}
@@ -310,7 +325,7 @@ class DatabaseReader:
                         break
                     # Re-project in Python too: a mock or unexpected driver
                     # result cannot bypass the same browser privacy boundary.
-                    item = {key: '[非表示]' if isinstance(item[key], (dict, list, tuple, bytes)) else safe_value(item[key])
+                    item = {key: '[非表示]' if isinstance(item[key], (dict, list, tuple, bytes)) else safe_value(item[key], date_mode=self.config.db_date_mode)
                             for key in policy.fields if key in item}
                     item_size = len(json.dumps(item, ensure_ascii=False).encode())
                     if size + item_size > MAX_RESPONSE_BYTES - 16384:
@@ -327,7 +342,7 @@ class DatabaseReader:
 
     def orders(self, limit=50, identifier=None):
         db = self.config.order_database
-        if not self.config.order_schema_confirmed or not db:
+        if not self.config.order_schema_confirmed or not db or self.config.db_date_mode == 'unconfirmed':
             raise DashboardError('order_schema_not_confirmed', 503)
         needed = {(db, 'OrderData'), (db, 'OrderActionData')}
         if not needed <= self.config.policies.keys():

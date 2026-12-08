@@ -25,6 +25,7 @@ PROPERTIES = ['Id', 'LoadState', 'ActiveState', 'SubState', 'UnitFileState', 'Ma
               'ExecMainStartTimestamp', 'ExecMainExitTimestamp', 'ExecMainStatus',
               'NRestarts', 'MemoryCurrent', 'ActiveEnterTimestamp', 'ControlGroup']
 MAX_BYTES = 262144
+JST = dt.timezone(dt.timedelta(hours=9), 'JST')
 
 
 class Refused(Exception):
@@ -226,7 +227,7 @@ def logs(alias, lines):
             entry = json.loads(line)
             message, masked = safe_log_message(entry.get('MESSAGE'))
             timestamp = entry.get('__REALTIME_TIMESTAMP', '')
-            timestamp = dt.datetime.fromtimestamp(int(timestamp) / 1_000_000, dt.timezone.utc).isoformat() if str(timestamp).isdigit() else None
+            timestamp = dt.datetime.fromtimestamp(int(timestamp) / 1_000_000, JST).isoformat() if str(timestamp).isdigit() else None
             records.append({'time': timestamp, 'priority': integer(entry.get('PRIORITY')),
                             'message': message, 'masked': masked})
         except (ValueError, TypeError, OverflowError, AttributeError):
@@ -308,7 +309,7 @@ def timer_timestamp(value):
         number = int(value)
         if number <= 0 or number >= 2 ** 63:
             return None
-        return dt.datetime.fromtimestamp(number / 1_000_000, dt.timezone.utc).isoformat()
+        return dt.datetime.fromtimestamp(number / 1_000_000, JST).isoformat()
     except (ValueError, TypeError, OverflowError, OSError):
         return None
 

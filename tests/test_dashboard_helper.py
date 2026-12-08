@@ -85,7 +85,7 @@ class HelperTests(unittest.TestCase):
     def test_timer_zero_is_unset_and_microseconds_have_timezone(self):
         self.assertIsNone(helper.timer_timestamp(0))
         self.assertIsNone(helper.timer_timestamp('n/a'))
-        self.assertTrue(helper.timer_timestamp(1700000000000000).endswith('+00:00'))
+        self.assertTrue(helper.timer_timestamp(1700000000000000).endswith('+09:00'))
 
     def test_child_output_and_timeout_are_bounded(self):
         result, code, truncated = helper.command([sys.executable, '-c', 'import sys; sys.stdout.write("x"*1000000)'], maximum=1024)

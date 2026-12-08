@@ -110,7 +110,7 @@ WEBLINK_DASHBOARD_ORDER_DATABASE="APPROVED_DB"
 WEBLINK_DASHBOARD_ORDER_SCHEMA_CONFIRMED="false"
 ```
 
-注文の受付日時がBSON Dateであること、UTCでの保存、関連IDの型、固定ソートに適した索引を
+注文の受付日時の型・保存基準、関連IDの型、固定ソートに適した索引を
 確認してからORDER_SCHEMA_CONFIRMEDをtrueにします。インデックスをDashboardが自動作成することは
 ありません。検索可能fieldは公開したfieldの部分集合で、_idは検証済みObjectId文字列だけです。
 
@@ -189,10 +189,26 @@ readアカウントは原因調査が終わるまで保護して保持し、DB�
 
 ## 検証と未実施項目
 
-ローカルのPython 3.12.9、Tornado 6.6、PyMongo 4.19.0、dnspython 2.9.2で44件の
+ローカルのPython 3.12.9、Tornado 6.6、PyMongo 4.19.0、dnspython 2.9.2で45件の
 Dashboard試験に成功しています。ブラウザーのデスクトップ・390px幅で、合成データの
 画面表示・タブ・詳細・未設定DB・取得失敗表示を確認しています。実DBや稼働ログは使用していません。
 
 実機のGitHub配備、systemd/sudoers/nginx構文と認証、専用readアカウント・業務データ・索引、
 実機での権限境界、正式TLS管理URL、実機切戻しは未実施です。これらが揃うまで、
 ガイドの初回導入完了条件を満たしたとは扱いません。
+
+## 日時は日本時間
+
+業務の処理日時、Dashboardの取得・監査・Journal・Timerの日時、ブラウザー表示はJSTを使います。
+Dashboard APIは明示的な `+09:00` 付きで返し、専用unitにも `TZ=Asia/Tokyo` を指定しています。
+
+既存DBの保存済み日時を、未確認のまま一律9時間加算しません。
+旧コードのnaiveな `datetime.now()` をPyMongoに渡したレコードでは、BSONのUTC表現に
+日本時間の壁時計値が入っている可能性があります。通常のUTC時点として変換すると9時間ずれます。
+専用readアカウントで保存基準を確認した後、次をroot管理envで設定してください。
+
+- `WEBLINK_DASHBOARD_DB_DATE_MODE=unconfirmed`: 初期値。DBのdatetimeは「日時基準未確認」とし、注文画面を無効化。
+- `jst_wall_clock`: 既存の数値が日本時間の壁時計値なら、時分秒を変えず `+09:00` を明示。
+- `utc_instant`: 実際のUTC時点として保存されている場合だけ、日本時間へ変換して `+09:00` を明示。
+
+いずれもDBは読取りのみで、保存済みデータを変更しません。

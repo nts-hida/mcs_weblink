@@ -477,7 +477,7 @@
       labels = {
         _id: "レコードID",
         order_number: "注文番号",
-        record_date: "受付日時 (UTC)",
+        record_date: "受付日時 (JST)",
         order_status: "状態",
         target_record_id: "加盟店ID",
         record_id: "関連注文ID",

@@ -11,6 +11,7 @@ WorkingDirectory=/opt/weblink/dashboard
 EnvironmentFile=/etc/weblink-dashboard/dashboard.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TZ=Asia/Tokyo
 ExecStart=/opt/weblink/dashboard-venv/bin/python -B /opt/weblink/dashboard/ops_dashboard.py --address=127.0.0.1 --port=64800
 StandardOutput=journal
 StandardError=journal

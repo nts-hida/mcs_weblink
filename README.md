@@ -41,6 +41,7 @@ weblink-app/                     リポジトリルート（.gitはここに1つ
 ## 実行環境
 
 - AlmaLinux 10.2、Python 3.12.15
+- 業務日時・画面表示・運用メタデータは日本時間（Asia/Tokyo / JST）。既存DBの日時は保存基準を確認し、未確認の時差変換を行わない
 - Tornado 6.6、PyMongo 4.19.0、Requests 2.34.2
 - 依存の正本は、weblink11で試験した `requirements.lock`
 - アプリは `weblink` ユーザー、`127.0.0.1:59100` で実行
