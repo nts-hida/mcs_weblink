@@ -111,6 +111,9 @@ cloneする方式を使用します。GitHub Actionsは構文・依存・オフ�
 
 今回の配置は、GitHub準備前の初期構築用コピーです。GitHubからの取得・配備は未実施です。
 
+nginxの本番用候補と未有効化での準備方法は [NGINX_PRODUCTION.md](docs/NGINX_PRODUCTION.md)
+を参照してください。旧2台の設定を基に用意し、検証用listenerとは別に管理します。
+
 ## 閲覧専用の運用ダッシュボード
 
 業務アプリとは別のユーザー・venv・プロセスで動くダッシュボードを追加しています。
