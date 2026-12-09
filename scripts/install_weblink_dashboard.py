@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 """Install a reviewed GitHub checkout, without starting/reloading any service.
 
-No business code/env/keys/cron are deployment inputs. Run the separate acceptance
+Business env/keys/cron are never deployment inputs. The fixed test sender uses
+the existing notification tool as the unprivileged business user. Run acceptance
 procedure before enabling this dashboard; configuration failures are rolled back.
 """
 import argparse
@@ -23,7 +24,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-CODE = ['ops_dashboard.py', 'dashboard_core.py', 'dashboard_static/index.html',
+CODE = ['ops_dashboard.py', 'dashboard_core.py', 'notification_dashboard.py', 'dashboard_static/index.html',
         'dashboard_static/dashboard.css', 'dashboard_static/dashboard.js', 'dashboard_static/favicon.svg']
 STAGE_SERVER = Path('/etc/nginx/conf.d/weblink-stage.conf')
 LOCATION = Path('/etc/nginx/weblink-ops-location.conf')
@@ -178,7 +179,8 @@ def verify_source(source, ref):
     run(['/usr/bin/git', '-C', str(source), 'merge-base', '--is-ancestor', ref, 'origin/main'])
     for relative in CODE + ['dashboard/requirements.lock', 'dashboard/dashboard.env.example',
                             'dashboard/weblink-ops-dashboard.service', 'dashboard/weblink-ops-location.conf',
-                            'dashboard/weblink-dashboard.sudoers', 'scripts/weblink_dashboard_admin.py']:
+                            'dashboard/weblink-dashboard.sudoers', 'scripts/weblink_dashboard_admin.py',
+                            'scripts/dashboard_notification_request.py', 'notification_test_tool.py', 'apns_client.py']:
         file = source / relative
         if file.is_symlink() or not file.is_file():
             raise InstallError('invalid_source_file')
@@ -349,6 +351,16 @@ def install(args):
             changes.write(BASIC, BASIC.read_bytes(), mode=0o640, gid=nginx_gid)
         run(['/usr/sbin/runuser', '-u', 'nginx', '--', '/usr/bin/test', '-r', str(BASIC)])
         changes.write(SERVICE, (args.source / 'dashboard/weblink-ops-dashboard.service').read_bytes())
+        sender_dir = Path('/opt/weblink/notification-tools')
+        sender_gid = grp.getgrnam('weblink').gr_gid
+        sender_dir.mkdir(mode=0o750, exist_ok=True)
+        trusted_parents(sender_dir / '.boundary-check')
+        if sender_dir.is_symlink():
+            raise InstallError('unsafe_sender_directory')
+        os.chown(sender_dir, 0, sender_gid)
+        sender_dir.chmod(0o750)
+        for relative in ['notification_test_tool.py', 'apns_client.py', 'scripts/dashboard_notification_request.py']:
+            changes.write(sender_dir / Path(relative).name, (args.source / relative).read_bytes(), mode=0o640, gid=sender_gid)
         changes.write(SUDOERS, (args.source / 'dashboard/weblink-dashboard.sudoers').read_bytes(), mode=0o440)
         changes.write(HELPER, (args.source / 'scripts/weblink_dashboard_admin.py').read_bytes(), mode=0o755)
         changes.write(LOCATION, (args.source / 'dashboard/weblink-ops-location.conf').read_bytes())

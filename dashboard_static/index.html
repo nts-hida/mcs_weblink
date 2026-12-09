@@ -32,14 +32,14 @@
         <button class="nav-item" data-tab="apps">
           <span aria-hidden="true">▤</span>サービス・プロセス
         </button>
+        <button class="nav-item" data-tab="notifications">
+          <span aria-hidden="true">↗</span>通知テスト
+        </button>
         <button class="nav-item" data-tab="logs">
           <span aria-hidden="true">≡</span>ログ
         </button>
         <button class="nav-item" data-tab="database">
           <span aria-hidden="true">▱</span>データベース
-        </button>
-        <button class="nav-item" data-tab="orders">
-          <span aria-hidden="true">▦</span>注文・関連履歴
         </button>
         <button class="nav-item" data-tab="schedules">
           <span aria-hidden="true">◷</span>定期処理
@@ -47,7 +47,7 @@
       </nav>
       <div class="sidebar-foot">
         <span class="lock-icon" aria-hidden="true">◇</span>
-        <div>閲覧専用<small>操作・通知送信はできません</small></div>
+        <div>WebLink 運用<small>監視・個別の通知テスト</small></div>
       </div>
     </aside>
     <div class="workspace">
@@ -147,6 +147,34 @@
           </article>
           <div id="process-detail" class="card" hidden></div>
         </section>
+        <section id="panel-notifications" class="panel" aria-label="通知テスト">
+          <div id="notification-status" class="banner neutral">
+            業務の通知送信設定は変更しません。この画面で送信を確定したテストだけを実行します。
+          </div>
+          <article class="card">
+            <div class="card-heading"><h2>APNs / 空電プッシュの送信テスト</h2><span class="tag">手動送信</span></div>
+            <form id="notification-form" class="notification-form" autocomplete="off">
+              <label>通知の種類<select id="notification-kind"><option value="apns">A: iOSプッシュ（加盟店OA端末）</option><option value="sms">B: SMS（空電プッシュ）</option></select></label>
+              <div id="notification-apns-fields" class="notification-fields">
+                <label>加盟店ログインID<input id="notification-loginid" maxlength="128" placeholder="MerchantBaseDataのloginid" /></label>
+                <label>APNsの環境<select id="notification-environment"><option value="production">本番端末（production）</option><option value="sandbox">開発端末（sandbox）</option></select></label>
+              </div>
+              <label id="notification-phone-field" hidden>電話番号<input id="notification-phone" type="tel" maxlength="64" placeholder="09012345678" /></label>
+              <label>通知本文<textarea id="notification-text" rows="4" maxlength="4096">HTTP/2によるプッシュ送信テスト</textarea></label>
+              <p id="notification-kind-note" class="privacy-note">加盟店の登録トークンへ送信します（最大10端末）。最初の「宛先を確認」では送信しません。</p>
+              <div><button id="notification-preview" type="submit" class="button primary">宛先を確認（まだ送信しません）</button></div>
+            </form>
+            <div id="notification-confirmation" class="notification-confirmation" hidden>
+              <h3>送信前の確認</h3>
+              <p id="notification-preview-detail"></p>
+              <p class="privacy-note">確認は2分間有効です。「テスト送信する」で実際に通知を送ります。</p>
+              <label class="notification-check"><input id="notification-confirm" type="checkbox" />宛先と本文を確認しました</label>
+              <button id="notification-send" class="button primary" disabled>テスト送信する</button>
+            </div>
+            <div id="notification-result" class="notification-result" role="status" aria-live="polite">種類・宛先・本文を指定して、まず宛先を確認してください。</div>
+            <p class="privacy-note">端末への着信は実端末で確認してください。タイムアウト等で結果が不明な場合は、自動再送しません。</p>
+          </article>
+        </section>
         <section id="panel-logs" class="panel" aria-label="ログ">
           <article class="card">
             <div class="card-heading">
@@ -222,28 +250,6 @@
             </div>
           </article>
         </section>
-        <section id="panel-orders" class="panel" aria-label="注文と関連履歴">
-          <div class="banner neutral">
-            注文と関連履歴の参照です。通知の受理・配信成功を示す台帳ではありません。
-          </div>
-          <article class="card">
-            <div class="card-heading">
-              <h2>直近の注文</h2>
-              <form id="orders-form" class="inline-form">
-                <label
-                  >取得件数<select id="orders-limit">
-                    <option>50</option>
-                    <option>100</option>
-                  </select></label
-                ><button class="button" type="submit">取得</button>
-              </form>
-            </div>
-            <div id="orders-result" class="empty">
-              DB管理者による参照範囲・日時型・索引の確認後に利用できます。
-            </div>
-          </article>
-          <article id="order-detail" class="card" hidden></article>
-        </section>
         <section id="panel-schedules" class="panel" aria-label="定期処理">
           <div class="banner neutral">
             crontab・Timerは閲覧専用です。編集・手動実行はできません。
@@ -264,7 +270,7 @@
           </article>
         </section>
         <footer>
-          WEBLINK_11 <span>·</span> 閲覧専用ダッシュボード
+          WEBLINK_11 <span>·</span> 運用ダッシュボード
           <span>·</span> 取得不可の項目は正常と判定しません
         </footer>
       </main>

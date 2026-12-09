@@ -1,6 +1,6 @@
 # WebLink Operations Dashboard
 
-実装日: 2026-12-08 JST。初期版は閲覧専用です。
+実装日: 2026-12-08 JST。2026-12-09にAPNs・SMSの個別通知テストを追加しました。
 
 通知アプリとこのDashboardは、WebLink11のアプリケーション群として同じリポジトリで管理します。
 管理cloneは共通の `/opt/weblink/source` を使用し、各アプリをそれぞれのユーザー・venv・unit・
@@ -8,12 +8,12 @@
 
 ## 実装範囲と現在の導入状態
 
-2026-12-09にGitHub経由でWebLink11へ配備し、閲覧専用で起動しました。
+2026-12-09にGitHub経由でWebLink11へ配備し、監視機能を起動しました。その後、ユーザーの依頼で個別通知テストを追加しています。
 nginxはloopbackで待ち受け、SSH転送とBasic認証を経由してアクセスします。
 実行コードのSHAと受入結果は [DEPLOYMENT_STATUS.md](DEPLOYMENT_STATUS.md) を参照してください。
 本書の導入コマンドは、今後の作業手順として記載しています。
 
-業務アプリの起動・停止・再起動、送信許可の変更、通知送信、DB書込み、cron編集、
+業務アプリの起動・停止・再起動、業務の送信許可変更、DB書込み、cron編集、
 任意URLへの疎通、peer接続は実装していません。操作用の設定をtrueにしても利用できません。
 
 | 画面 | 表示内容 |
@@ -22,16 +22,18 @@ nginxはloopbackで待ち受け、SSH転送とBasic認証を経由してアク�
 | サービス・プロセス | WebLink/nginx/crond/Dashboardの状態・自動起動・PID・終了情報・再起動数・unitメモリ、cgroup内のPID/親PID/プロセス名 |
 | ログ | 固定4unitのJournal、最大500行、最大256KiBの読込、表示文の手動検索 |
 | データベース | 専用read資格情報によるping、明示的に許可したDB・Collection・fieldへの完全一致find、初期30／最大100件 |
-| 注文・関連履歴 | 承認済みのOrderData／OrderActionDataを固定条件で参照。通知受理・配信成功とは表示しない |
+| 通知テスト | 加盟店loginid指定のAPNs、電話番号・本文指定のSMS。宛先確認後の明示操作で個別送信 |
 | 定期処理 | root/mcsuserのcrontab、timerの前回・次回・有効状態。値・引数は表示しない |
 
-概要・サービスだけを15秒ごとに更新し、背面では停止します。DB検索・ログ・注文・定期処理は
+概要・サービスだけを15秒ごとに更新し、背面では停止します。DB検索・ログ・定期処理は
 手動更新です。取得失敗時は前の内容を「古い表示」と明示し、失敗を0や正常に置き換えません。
 
 ## 権限とデータの境界
 
 Dashboard専用ユーザーは `weblink-dashboard`。業務 `weblink` や `systemd-journal` の
-グループには加えません。業務コード・env・APNs鍵を読む必要も、importする必要もありません。
+グループには加えません。業務コード・env・APNs鍵を直接読む権限はありません。
+個別通知テストだけ、固定のPython・スクリプトをsudoで `weblink` として実行します。
+宛先・本文は引数にせずJSONの標準入力で渡します。業務のmain.pyはimportしません。
 
 コードと専用venvはroot所有のcommit別releaseに配置し、次の固定パスから参照します。
 
@@ -87,7 +89,7 @@ cronは実行予定と許可した実行ファイル名だけを表示し、引�
 
 DBはMongoDB側projectionに加えて返却前にも列を限定します。電話・token・氏名・住所・
 本文などを持つ列は初期候補に含めず、値にも追加マスクを行います。入れ子、バイナリ、
-自由文は表示しません。注文の加盟店表示は承認済みID/コードの範囲に限定しています。
+自由文は表示しません。加盟店の参照は承認したID/コードの範囲に限定します。
 加盟店表示名や追加列は、実スキーマと公開目的の確認後に別途追加します。
 
 ## 専用DBの設定
@@ -106,14 +108,11 @@ Collection単位のDB境界が必要なら、管理者が専用custom roleを設
 
 ```dotenv
 WEBLINK_DASHBOARD_ALLOWED_DATABASES="APPROVED_DB"
-WEBLINK_DASHBOARD_ALLOWED_COLLECTIONS="APPROVED_DB.OrderData,APPROVED_DB.OrderActionData"
-WEBLINK_DASHBOARD_COLLECTION_POLICY_JSON='{"APPROVED_DB.OrderData":{"fields":["_id","order_number","record_date","order_status","target_record_id"],"query_fields":["_id","order_number"],"sort":"record_date","index":"CONFIRMED_INDEX"},"APPROVED_DB.OrderActionData":{"fields":["_id","record_date","record_id","order_status","link_flg"],"query_fields":["record_id"],"sort":"record_date","index":"CONFIRMED_INDEX"}}'
-WEBLINK_DASHBOARD_ORDER_DATABASE="APPROVED_DB"
-WEBLINK_DASHBOARD_ORDER_SCHEMA_CONFIRMED="false"
+WEBLINK_DASHBOARD_ALLOWED_COLLECTIONS="APPROVED_DB.MerchantBaseData"
+WEBLINK_DASHBOARD_COLLECTION_POLICY_JSON='{"APPROVED_DB.MerchantBaseData":{"fields":["_id","merchant_code"],"query_fields":["_id"],"sort":"_id","index":"CONFIRMED_INDEX"}}'
 ```
 
-注文の受付日時の型・保存基準、関連IDの型、固定ソートに適した索引を
-確認してからORDER_SCHEMA_CONFIRMEDをtrueにします。インデックスをDashboardが自動作成することは
+加盟店のfield・索引の実在と公開範囲を確認してから設定します。インデックスをDashboardが自動作成することは
 ありません。検索可能fieldは公開したfieldの部分集合で、_idは検証済みObjectId文字列だけです。
 
 接続・選択3秒、ソケット5秒、query maxTimeMS 3秒、応答1MiB、DBワーカー2枠、
@@ -213,8 +212,33 @@ Dashboard APIは明示的な `+09:00` 付きで返し、専用unitにも `TZ=Asi
 日本時間の壁時計値が入っている可能性があります。通常のUTC時点として変換すると9時間ずれます。
 専用readアカウントで保存基準を確認した後、次をroot管理envで設定してください。
 
-- `WEBLINK_DASHBOARD_DB_DATE_MODE=unconfirmed`: 初期値。DBのdatetimeは「日時基準未確認」とし、注文画面を無効化。
+- `WEBLINK_DASHBOARD_DB_DATE_MODE=unconfirmed`: 初期値。DBのdatetimeは「日時基準未確認」として隠します。
 - `jst_wall_clock`: 既存の数値が日本時間の壁時計値なら、時分秒を変えず `+09:00` を明示。
 - `utc_instant`: 実際のUTC時点として保存されている場合だけ、日本時間へ変換して `+09:00` を明示。
 
 いずれもDBは読取りのみで、保存済みデータを変更しません。
+
+## ダッシュボードの通知テスト
+
+左メニューの「通知テスト」を使います。注文・関連履歴画面およびその専用APIは削除しました。
+DBの一般参照でもOrderData・OrderActionDataは許可しません。業務通知アプリの注文参照処理は変更していません。
+
+1. A: iOSプッシュでは、加盟店のloginid・本番/開発端末・本文を指定します（1加盟店最大10端末）。
+2. B: 空電プッシュSMSでは、電話番号と本文を指定します。
+3. 「宛先を確認」で未送信のプレビューを取得します。APNsだけDBを読取り、SMSは入力検証だけです。
+4. 宛先と本文を確認してチェックを付け、「テスト送信する」で送信します。
+
+確認内容は認証ユーザーに紐付け、2分間・1回だけ有効です。送信前にAPNsトークン・通知音の
+再照合を行い、変更があれば再確認を要求します。同時実送信は1件までで、自動再送しません。
+プレビュー・送信は独立した上限付きジョブで処理し、OS監視を止めません。
+結果は15分間メモリで保持し、送信中の再読込みではジョブIDだけから結果取得を再開します。
+Dashboard再起動等で結果が失われた場合は不明として扱い、再送しません。
+
+業務 `WEBLINK_ENABLE_DELIVERY=0` は維持します。手動テストは業務アプリの許可設定から独立して
+直接APNs/空電APIへ送るため、確定操作では実際に通知が送信されます。
+APNs受理・空電API応答と、実端末への着信は区別して表示します。
+
+機能は `WEBLINK_DASHBOARD_NOTIFICATION_TESTS_ENABLED=true` の明示設定時だけ利用できます。
+専用DB閲覧アカウントが未設定でも、固定senderが業務の資格情報を使って加盟店を完全一致照合します。
+Dashboardプロセス自体には業務env・鍵の読取り権限を与えません。
+本文・電話番号・loginid・tokenをURLや監査ログへ保存せず、送信内容の原文を履歴に保存しません。

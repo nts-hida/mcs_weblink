@@ -45,6 +45,59 @@ class DashboardHTTPTests(AsyncHTTPTestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.fetch(path).code, 401)
 
+    def test_removed_order_routes_are_not_found_without_database_access(self):
+        for path in ['/ops/api/orders', '/ops/api/orders/' + 'a' * 24]:
+            with self.subTest(path=path):
+                self.assertEqual(self.fetch(path, headers={'X-Remote-User': 'synthetic-user'}).code, 404)
+        self.db.orders.assert_not_called()
+        self.db.documents.assert_not_called()
+        self.helper.assert_not_called()
+
+    def test_notification_endpoints_require_csrf_and_do_not_enable_app_controls(self):
+        for path in ['preview', 'send']:
+            response = self.fetch('/ops/api/notification-tests/' + path, method='POST', body='{}', headers={'X-Remote-User': 'synthetic-user'})
+            self.assertEqual(response.code, 403)
+        headers = self.session()
+        response = self.fetch('/ops/api/notification-tests/preview', method='POST', body='{}', headers=headers)
+        self.assertEqual(response.code, 403)
+        self.assertEqual(json.loads(response.body)['error'], 'notification_tests_disabled')
+        response = self.fetch('/ops/api/apps', method='POST', body='{}', headers=headers)
+        self.assertEqual(response.code, 403)
+
+    def test_notification_http_flow_requires_confirmed_single_use_plan(self):
+        import time
+        from unittest.mock import MagicMock
+        self.state.config.notification_tests_enabled = True
+        self.state.notifications.enabled = True
+        sender = MagicMock(side_effect=lambda p: {'outcome': 'preview' if p['action'] == 'preview' else 'provider_response_received', 'operation': 'sms', 'target_count': 1})
+        self.state.notifications.sender = sender
+        headers = self.session()
+        payload = {'kind': 'sms', 'phone': '09000000000', 'text': 'synthetic text'}
+        response = self.fetch('/ops/api/notification-tests/preview', method='POST', headers=headers, body=json.dumps(payload))
+        self.assertEqual(response.code, 202)
+        job_id = json.loads(response.body)['data']['job_id']
+        for _ in range(100):
+            job = json.loads(self.fetch('/ops/api/notification-tests/jobs/' + job_id, headers=headers).body)['data']
+            if job['state'] == 'completed': break
+            time.sleep(.005)
+        plan = job['result']['confirmation_id']
+        response = self.fetch('/ops/api/notification-tests/send', method='POST', headers=headers, body=json.dumps({'confirmation_id': plan, 'confirmed': False}))
+        self.assertEqual(response.code, 403)
+        self.assertEqual(sender.call_count, 1)
+        body = json.dumps({'confirmation_id': plan, 'confirmed': True})
+        self.assertEqual(self.fetch('/ops/api/notification-tests/send', method='POST', headers=headers, body=body).code, 202)
+        self.assertEqual(self.fetch('/ops/api/notification-tests/send', method='POST', headers=headers, body=body).code, 409)
+        self.assertEqual(sender.call_count, 2)
+
+    def test_order_ui_and_handlers_are_removed(self):
+        html = self.fetch('/ops/', headers={'X-Remote-User': 'synthetic-user'}).body.decode()
+        script = self.fetch('/ops/assets/dashboard.js', headers={'X-Remote-User': 'synthetic-user'}).body.decode()
+        self.assertNotIn('注文', html)
+        self.assertNotIn('orders', html)
+        self.assertNotIn('orders', script)
+        for label in ['サービス・プロセス', 'ログ', '定期処理']:
+            self.assertIn(label, html)
+
     def test_health_has_no_db_or_helper_work_and_has_security_headers(self):
         response = self.fetch('/ops/api/health')
         self.assertEqual(response.code, 200)
@@ -90,10 +143,10 @@ class DashboardHTTPTests(AsyncHTTPTestCase):
 
     def test_valid_search_and_application_control_always_denied(self):
         headers = self.session()
-        payload = {'database': 'Approved', 'collection': 'OrderData', 'filter': {'order_number': 10}, 'limit': 30}
+        payload = {'database': 'Approved', 'collection': 'MerchantBaseData', 'filter': {'merchant_code': 10}, 'limit': 30}
         response = self.fetch('/ops/api/db/documents', method='POST', body=json.dumps(payload), headers=headers)
         self.assertEqual(response.code, 200)
-        self.db.documents.assert_called_once_with('Approved', 'OrderData', {'order_number': 10}, 30)
+        self.db.documents.assert_called_once_with('Approved', 'MerchantBaseData', {'merchant_code': 10}, 30)
         for action in ['start', 'stop', 'restart']:
             response = self.fetch('/ops/api/apps', method='POST', body=json.dumps({'action': action, 'app': 'weblink'}), headers=headers)
             self.assertEqual(response.code, 403)
@@ -111,7 +164,7 @@ class DashboardHTTPTests(AsyncHTTPTestCase):
     def test_request_size_and_unknown_query_options(self):
         headers = self.session()
         for body in ['[]', 'null', '{', json.dumps({'database': 'x' * 20000}),
-                     json.dumps({'database': 'Approved', 'collection': 'OrderData', 'aggregate': []})]:
+                     json.dumps({'database': 'Approved', 'collection': 'MerchantBaseData', 'aggregate': []})]:
             response = self.fetch('/ops/api/db/documents', method='POST', body=body, headers=headers)
             self.assertEqual(response.code, 400)
         self.db.documents.assert_not_called()

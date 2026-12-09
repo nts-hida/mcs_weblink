@@ -334,20 +334,18 @@ def summary():
     try:
         text = fixed_file('/etc/weblink/weblink.env')
         result['delivery_enabled'] = delivery_state(text)
-        names = scalar_settings(text, {'APNS_APP_TEAM_ID', 'APNS_APP_KEY_ID', 'APNS_APP_BUNDLE_ID',
-                                      'APNS_APP_KEY_FILE', 'APNS_OA_TEAM_ID', 'APNS_OA_KEY_ID',
+        names = scalar_settings(text, {'APNS_OA_TEAM_ID', 'APNS_OA_KEY_ID',
                                       'APNS_OA_BUNDLE_ID', 'APNS_OA_KEY_FILE', 'KARADEN_API_URL',
-                                      'KARADEN_PUSH_ACCESS_KEY', 'KARADEN_SECURITY_CODE', 'FIREBASE_SERVER_KEY'})
+                                      'KARADEN_PUSH_ACCESS_KEY', 'KARADEN_SECURITY_CODE'})
         result['providers'] = {
-            'APNs': {'configured': all(names.get('APNS_' + kind + '_' + key) for kind in ['OA', 'APP'] for key in ['TEAM_ID', 'KEY_ID', 'BUNDLE_ID', 'KEY_FILE']), 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown'},
+            'APNs': {'configured': all(names.get('APNS_OA_' + key) for key in ['TEAM_ID', 'KEY_ID', 'BUNDLE_ID', 'KEY_FILE']), 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown'},
             'SMS': {'configured': all(names.get(key) for key in ['KARADEN_API_URL', 'KARADEN_PUSH_ACCESS_KEY', 'KARADEN_SECURITY_CODE']), 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown'},
-            'FCM': {'configured': bool(names.get('FIREBASE_SERVER_KEY')), 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown', 'http_v1': 'unverified'},
         }
         for value in result['providers'].values():
             value['configured'] = bool(value['configured'])
             value['last_verified_at'] = None
     except (OSError, Refused, UnicodeError):
-        result['providers'] = {name: {'configured': None, 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown'} for name in ['APNs', 'SMS', 'FCM']}
+        result['providers'] = {name: {'configured': None, 'connectivity': 'unknown', 'accepted': 'unknown', 'delivered': 'unknown'} for name in ['APNs', 'SMS']}
     try:
         tracking, code, _ = command(['/usr/bin/chronyc', '-n', 'tracking'], timeout=1)
         result['chrony'] = {'state': 'synchronized' if code == 0 and re.search(r'Leap status\s*:\s*Normal', tracking) else 'unknown'}

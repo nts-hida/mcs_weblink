@@ -10,14 +10,11 @@
       "サービス・プロセス",
       "サービス全体と親・子プロセスの状態を区別して表示します。",
     ],
+    notifications: ["通知テスト", "加盟店のiOSプッシュと空電プッシュSMSを、宛先確認後に送信します。"],
     logs: ["ログ", "許可したサービスのJournalを、必要なときに確認します。"],
     database: [
       "データベース",
       "専用の読み取り資格情報で、許可データだけを参照します。",
-    ],
-    orders: [
-      "注文・関連履歴",
-      "通知の配信結果とは区別して、業務レコードを参照します。",
     ],
     schedules: [
       "定期処理",
@@ -33,9 +30,6 @@
       "OS情報を取得できません。専用helperの導入・権限を確認してください。",
     database_not_configured:
       "DB閲覧は未設定です。専用readアカウントと公開範囲の設定が必要です。",
-    order_schema_not_confirmed:
-      "注文閲覧は未設定です。参照範囲・日時型・索引の確認が必要です。",
-    order_collections_not_allowed: "注文・関連履歴の公開範囲が未設定です。",
     database_query_failed:
       "DB照会に失敗しました。権限・接続・承認済み索引を確認してください。",
     collection_not_allowed: "許可されていないデータ範囲です。",
@@ -46,6 +40,20 @@
     invalid_object_id: "IDは24桁の16進数で入力してください。",
     only_scalar_equality_allowed:
       "検索には単一の完全一致値だけを使用できます。",
+    notification_tests_disabled: "通知テストは管理者による設定待ちです。",
+    notification_test_busy: "別のテストを処理中です。完了後に操作してください。",
+    invalid_test_confirmation: "確認の有効期限が切れたか、送信済みです。宛先を再確認してください。",
+    test_sender_unavailable: "テスト処理の結果を確認できません。送信中だった場合は再送せず、着信状況を確認してください。",
+    notification_test_not_found: "結果を取得できません。送信済みの可能性があるため、自動再送はしません。",
+    merchant_not_found: "指定したログインIDの加盟店が見つかりません。",
+    merchant_loginid_not_unique: "ログインIDが重複しているため送信できません。",
+    merchant_has_no_push_tokens: "加盟店にプッシュトークンが登録されていません。",
+    merchant_lookup_failed: "加盟店を検索できません。DB接続・設定を確認してください。",
+    too_many_merchant_targets: "この画面の上限は1加盟店10端末です。対象の登録内容を確認してください。",
+    merchant_targets_changed_preview_again: "確認後に加盟店のトークン・通知音設定が変更されました。宛先を再確認してください。",
+    invalid_phone: "電話番号の形式を確認してください。",
+    empty_or_invalid_text: "通知本文を入力してください。",
+    apns_payload_too_large: "APNsの本文が長すぎます。短くして再確認してください。",
     network_error: "通信に失敗しました。表示は最新ではありません。",
   };
   let tab = "summary",
@@ -261,7 +269,7 @@
     ]);
     const providers = $("providers");
     providers.replaceChildren();
-    for (const name of ["APNs", "SMS", "FCM"]) {
+    for (const name of ["APNs", "SMS"]) {
       const value = data.providers?.[name] || {},
         card = el("div", undefined, "provider"),
         heading = el("div", undefined, "provider-title");
@@ -297,8 +305,6 @@
             : "検証日時の記録なし",
         ),
       );
-      if (name === "FCM")
-        card.append(el("p", "現行利用・HTTP v1対応は未確認です。"));
       providers.append(card);
     }
   }
@@ -476,12 +482,7 @@
       headers = [...new Set(docs.flatMap((x) => Object.keys(x)))],
       labels = {
         _id: "レコードID",
-        order_number: "注文番号",
-        record_date: "受付日時 (JST)",
-        order_status: "状態",
-        target_record_id: "加盟店ID",
-        record_id: "関連注文ID",
-        link_flg: "link_flg（配信結果ではありません）",
+        merchant_code: "加盟店コード",
       };
     table(
       headers.map((k) => labels[k] || k),
@@ -499,25 +500,89 @@
       ),
     );
   }
-  async function orders() {
-    const result = await api("orders?limit=" + $("orders-limit").value);
-    documents(result, $("orders-result"), (index) =>
-      guard(async () => {
-        const id = result.data.documents[index]._id;
-        if (!id) return;
-        const detail = await api("orders/" + encodeURIComponent(id)),
-          target = $("order-detail");
-        target.hidden = false;
-        target.replaceChildren(
-          el("h2", "注文詳細・関連履歴"),
-          el("p", detail.data.note, "privacy-note"),
-          el("pre", JSON.stringify(detail.data, null, 2), "json-view"),
-        );
-        success(detail);
-      }),
-    );
-    success(result);
+  let notificationPlan = null, notificationWorking = false, notificationEnabled = false;
+  const notificationMessage = (code) => errors[code] || "処理できませんでした（" + code + "）。入力・設定を確認してください。";
+  function resetNotificationPlan() {
+    notificationPlan = null;
+    $("notification-confirmation").hidden = true;
+    $("notification-confirm").checked = false;
+    $("notification-send").disabled = true;
   }
+  function lockNotificationForm(working) {
+    notificationWorking = working;
+    for (const input of $("notification-form").elements) input.disabled = working || !notificationEnabled;
+    $("notification-confirm").disabled = working;
+    $("notification-send").disabled = working || !notificationPlan || !$("notification-confirm").checked;
+  }
+  function describeNotification(result) {
+    return (result.operation === "apns" ? "iOSプッシュ / " + result.environment + " / 加盟店: " + result.loginid_hint : "SMS / 電話番号: " + result.phone_hint)
+      + "\n対象: " + result.target_count + "件 / 本文: " + result.text_characters + "文字";
+  }
+  async function followNotificationJob(jobId, phase) {
+    lockNotificationForm(true);
+    $("notification-result").textContent = phase === "send" ? "送信処理中です。再送せず、このままお待ちください。" : "宛先を確認しています（未送信）。";
+    try {
+      for (let attempt = 0; attempt < 180; attempt++) {
+        const response = await api("notification-tests/jobs/" + encodeURIComponent(jobId));
+        const job = response.data;
+        if (job.state === "completed") {
+          const result = job.result;
+          if (phase === "preview" && result.outcome === "preview") {
+            notificationPlan = result.confirmation_id;
+            $("notification-preview-detail").textContent = describeNotification(result);
+            $("notification-confirmation").hidden = false;
+            $("notification-result").textContent = "宛先確認が完了しました。まだ送信していません。";
+          } else {
+            resetNotificationPlan();
+            let text = result.outcome === "error" ? notificationMessage(result.error) : (result.operation ? describeNotification(result) + "\n" : "");
+            if (result.outcome === "accepted") text += "APNsが全対象を受理しました。端末で着信を確認してください。";
+            else if (result.outcome === "provider_response_received") text += "空電APIから応答を受信しました。status: " + result.karaden_status + " / message ID: " + (result.karaden_message_id || "取得なし") + "\n配信成功は断定できません。端末で着信を確認してください。";
+            else if (result.outcome === "incomplete") text += "APNsの一部が未受理または結果不明です。受理: " + result.accepted_count + "/" + result.target_count + "\n" + (result.results || []).map(x => "対象" + x.target_index + ": " + x.outcome + " / HTTP " + (x.http_status || "不明") + (x.reason ? " / " + x.reason : "")).join("\n");
+            else if (result.outcome !== "error") text += notificationMessage(result.error || "test_sender_unavailable");
+            $("notification-result").textContent = text + "\n処理日時: " + fmtTime(job.completed_at);
+          }
+          success(response);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      throw new Error("test_sender_unavailable");
+    } catch (error) {
+      resetNotificationPlan();
+      $("notification-result").textContent = notificationMessage(error.message) + (phase === "send" ? "\n結果が不明です。着信を確認するまで再送しないでください。" : "");
+    } finally { lockNotificationForm(false); }
+  }
+  $("notification-kind").addEventListener("change", () => {
+    const apns = $("notification-kind").value === "apns";
+    $("notification-apns-fields").hidden = !apns;
+    $("notification-phone-field").hidden = apns;
+    $("notification-text").value = apns ? "HTTP/2によるプッシュ送信テスト" : "";
+    $("notification-kind-note").textContent = apns ? "加盟店の登録トークンへ送信します（最大10端末）。最初の「宛先を確認」では送信しません。" : "指定番号1件へSMSを送信します。最初の「宛先を確認」では送信しません。";
+    resetNotificationPlan();
+  });
+  $("notification-form").addEventListener("input", resetNotificationPlan);
+  $("notification-confirm").addEventListener("change", () => lockNotificationForm(notificationWorking));
+  $("notification-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (notificationWorking || !notificationEnabled) return;
+    resetNotificationPlan(); lockNotificationForm(true);
+    const kind = $("notification-kind").value;
+    const body = {kind, text: $("notification-text").value};
+    if (kind === "apns") Object.assign(body, {loginid: $("notification-loginid").value, environment: $("notification-environment").value});
+    else body.phone = $("notification-phone").value;
+    try { const response = await api("notification-tests/preview", body); await followNotificationJob(response.data.job_id, "preview"); }
+    catch (error) { $("notification-result").textContent = notificationMessage(error.message); lockNotificationForm(false); }
+  });
+  $("notification-send").addEventListener("click", async () => {
+    if (notificationWorking || !notificationPlan || !$("notification-confirm").checked) return;
+    const confirmation = notificationPlan;
+    resetNotificationPlan(); lockNotificationForm(true);
+    try {
+      const response = await api("notification-tests/send", {confirmation_id: confirmation, confirmed: true});
+      sessionStorage.setItem("weblink-notification-job", response.data.job_id);
+      await followNotificationJob(response.data.job_id, "send");
+    } catch (error) { $("notification-result").textContent = notificationMessage(error.message) + "\n受付済みの可能性があります。自動再送はしません。"; lockNotificationForm(false); }
+  });
   async function schedules() {
     const result = await api("schedules"),
       target = $("cron-result");
@@ -592,7 +657,6 @@
         success(r);
       } else if (tab === "database") await database();
       else if (tab === "logs") await logs();
-      else if (tab === "orders") await orders();
       else if (tab === "schedules") await schedules();
     });
   }
@@ -633,7 +697,6 @@
   for (const [id, fn] of [
     ["log-form", logs],
     ["db-form", search],
-    ["orders-form", orders],
   ])
     $(id).addEventListener("submit", (event) => {
       event.preventDefault();
@@ -645,6 +708,11 @@
       const result = await api("session");
       csrf = result.data.csrf;
       $("current-user").textContent = result.data.user;
+      notificationEnabled = result.data.notification_tests_enabled === true;
+      lockNotificationForm(false);
+      if (!notificationEnabled) $("notification-status").textContent = errors.notification_tests_disabled;
+      const previousJob = sessionStorage.getItem("weblink-notification-job");
+      if (notificationEnabled && previousJob) followNotificationJob(previousJob, "send");
       $("node-id").textContent = result.node_id;
       $("hostname").textContent = result.hostname;
       $("sidebar-host").textContent = result.hostname;

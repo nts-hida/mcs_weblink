@@ -14,6 +14,8 @@ import tornado.web
 
 from dashboard_core import BoundedWorkers, Config, DatabaseReader, DashboardError, UNITS, bounded_int, now
 
+from notification_dashboard import NotificationTests
+
 ROOT = Path(__file__).resolve().parent
 HELPER = '/usr/local/sbin/weblink-dashboard-admin'
 MAX_HELPER_BYTES = 384 * 1024
@@ -43,15 +45,17 @@ def read_admin(operation, *args):
 
 
 class State:
-    def __init__(self, config, helper=read_admin, database=None):
+    def __init__(self, config, helper=read_admin, database=None, notifications=None):
         self.config, self.helper = config, helper
         self.db = database or DatabaseReader(config)
+        self.notifications = notifications or NotificationTests(config.notification_tests_enabled)
         self.system_workers, self.db_workers = BoundedWorkers(4), BoundedWorkers(2)
 
     def close(self):
         self.system_workers.close()
         self.db_workers.close()
         self.db.close()
+        self.notifications.close()
 
 
 class Base(tornado.web.RequestHandler):
@@ -140,7 +144,7 @@ class Base(tornado.web.RequestHandler):
     def on_finish(self):
         if self.request.path.startswith('/ops/api/') and self.request.path != '/ops/api/health':
             feature = self.request.path.split('/')[3] if len(self.request.path.split('/')) > 3 else 'unknown'
-            if feature not in {'session', 'summary', 'apps', 'logs', 'schedules', 'db', 'orders'}:
+            if feature not in {'session', 'summary', 'apps', 'logs', 'schedules', 'db', 'notification-tests'}:
                 feature = 'unknown'
             logging.info('dashboard audit %s', json.dumps({
                 'user': getattr(self, 'user', 'unauthenticated'), 'time': now(),
@@ -161,7 +165,8 @@ class Session(Base):
                                httponly=True, secure=self.state.config.origin.startswith('https:'),
                                samesite='Strict', expires_days=1 / 48)
         self.respond({'user': self.user, 'csrf': session['csrf'], 'node_label': self.state.config.node_label,
-                      'control_enabled': False, 'peers': [], 'database_enabled': self.state.config.database_enabled})
+                      'control_enabled': False, 'peers': [], 'database_enabled': self.state.config.database_enabled,
+                      'notification_tests_enabled': self.state.config.notification_tests_enabled})
 
 
 class Summary(Base):
@@ -226,12 +231,21 @@ class DBDocuments(Base):
         self.respond(result)
 
 
-class Orders(Base):
-    async def get(self, identifier=None):
-        if set(self.request.query_arguments) - {'limit'}:
-            raise DashboardError('unsupported_order_option')
-        limit = bounded_int(self.get_query_argument('limit', '50'), 50)
-        self.respond(await self.state.db_workers.run(self.state.db.orders, limit, identifier))
+class NotificationPreview(Base):
+    def post(self):
+        self.set_status(202)
+        self.respond(self.state.notifications.preview(self.user, self.payload()))
+
+
+class NotificationSend(Base):
+    def post(self):
+        self.set_status(202)
+        self.respond(self.state.notifications.send(self.user, self.payload()))
+
+
+class NotificationJob(Base):
+    def get(self, identifier):
+        self.respond(self.state.notifications.status(self.user, identifier))
 
 
 class Assets(Base):
@@ -258,7 +272,9 @@ def make_application(state):
         (r'/ops/api/logs', Logs), (r'/ops/api/schedules', Schedules),
         (r'/ops/api/db/status', DBStatus), (r'/ops/api/db', DBMetadata),
         (r'/ops/api/db/documents', DBDocuments),
-        (r'/ops/api/orders', Orders), (r'/ops/api/orders/([a-fA-F0-9]{24})', Orders),
+        (r'/ops/api/notification-tests/preview', NotificationPreview),
+        (r'/ops/api/notification-tests/send', NotificationSend),
+        (r'/ops/api/notification-tests/jobs/([A-Za-z0-9_-]{32})', NotificationJob),
         (r'/ops/', Assets), (r'/ops/assets/(dashboard\.(?:css|js))', Assets),
         (r'/ops/assets/(favicon\.svg)', Assets),
         (r'/ops(?:/.*)?', NotFound),

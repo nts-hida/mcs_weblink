@@ -29,11 +29,8 @@ PRIVATE_FIELD = re.compile(
     r'tel|phone|mobile|address|email|name|body|message|device|氏名|住所|電話|本文', re.I)
 # Displayable columns are deliberately narrow, even if a configuration mistakenly
 # names a field containing personal information. Live schema/index approval is
-# still required before collection policy or the orders view can be enabled.
+# still required before collection policy can be enabled.
 SAFE_FIELDS = {
-    'OrderData': {'_id', 'order_number', 'record_date', 'order_status', 'target_record_id'},
-    'OrderActionData': {'_id', 'record_date', 'order_number', 'order_status', 'record_id',
-                        'furikae_flg', '_state_flg', 'link_flg'},
     'MerchantBaseData': {'_id', 'merchant_code'},
 }
 
@@ -142,9 +139,8 @@ class Config:
     databases: frozenset = frozenset()
     collections: frozenset = frozenset()
     policies: dict = field(default_factory=dict)
-    order_database: str = ''
-    order_schema_confirmed: bool = False
     db_date_mode: str = 'unconfirmed'
+    notification_tests_enabled: bool = False
 
     def __post_init__(self):
         if self.db_date_mode not in {'unconfirmed', 'jst_wall_clock', 'utc_instant'}:
@@ -214,9 +210,8 @@ class Config:
             node_label=env.get('WEBLINK_DASHBOARD_NODE_LABEL', 'WEBLINK_11'),
             mongodb_uri=env.get('WEBLINK_DASHBOARD_MONGODB_URI', ''),
             databases=databases, collections=frozenset(pairs), policies=policies,
-            order_database=env.get('WEBLINK_DASHBOARD_ORDER_DATABASE', ''),
-            order_schema_confirmed=env.get('WEBLINK_DASHBOARD_ORDER_SCHEMA_CONFIRMED', 'false') == 'true',
             db_date_mode=env.get('WEBLINK_DASHBOARD_DB_DATE_MODE', 'unconfirmed'),
+            notification_tests_enabled=env.get('WEBLINK_DASHBOARD_NOTIFICATION_TESTS_ENABLED', 'false') == 'true',
         )
 
     @property
@@ -339,28 +334,6 @@ class DatabaseReader:
             raise DashboardError('database_query_failed', 503) from None
         return {'database': db, 'collection': collection, 'documents': documents,
                 'retrieved_count': len(documents), 'truncated': truncated}
-
-    def orders(self, limit=50, identifier=None):
-        db = self.config.order_database
-        if not self.config.order_schema_confirmed or not db or self.config.db_date_mode == 'unconfirmed':
-            raise DashboardError('order_schema_not_confirmed', 503)
-        needed = {(db, 'OrderData'), (db, 'OrderActionData')}
-        if not needed <= self.config.policies.keys():
-            raise DashboardError('order_collections_not_allowed', 403)
-        if self.config.policies[(db, 'OrderData')].sort != 'record_date':
-            raise DashboardError('order_schema_not_confirmed', 503)
-        if identifier is None:
-            result = self.documents(db, 'OrderData', {}, bounded_int(limit, 50))
-            result['notification_evidence'] = 'unknown'
-            return result
-        query = equal_filter({'_id': identifier}, {'_id'})
-        result = self.documents(db, 'OrderData', {'_id': str(query['_id'])}, 1)
-        if not result['documents']:
-            raise DashboardError('order_not_found', 404)
-        actions = self.documents(db, 'OrderActionData', {'record_id': identifier}, 100)
-        return {'order': result['documents'][0], 'actions': actions['documents'],
-                'actions_truncated': actions['truncated'], 'notification_evidence': 'unknown',
-                'note': '注文・関連履歴です。通知受付・受理・着信を示す台帳ではありません。'}
 
     def close(self):
         if self._client is not None:

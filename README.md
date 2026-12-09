@@ -59,7 +59,8 @@ Bの既存実装は、同じ本文を `DocomoMessage` / `SoftbankMessage` / `Rak
 
 ## A/Bの通知テストツール
 
-[scripts/test_notifications.py](scripts/test_notifications.py) は独立したCLIです。
+ダッシュボードの「通知テスト」から、コマンドを使わずにA/Bのテストを実施できます。
+[scripts/test_notifications.py](scripts/test_notifications.py) は同じ送信処理を使う独立したCLIです。
 
 - A: `loginid`の完全一致で加盟店を1件に特定し、そのレコードのプッシュトークンへ送信。
 - B: 指定電話番号1件へ、指定した本文をSMS送信。
@@ -153,12 +154,12 @@ nginxの本番用候補と未有効化での準備方法は [NGINX_PRODUCTION.md
 旧2台のcronと無効状態での保管は [CRON_MIGRATION.md](docs/CRON_MIGRATION.md) を参照してください。
 通知アプリの起動はsystemdに統一し、旧rootの@reboot cronとの二重起動を避けます。
 
-## 閲覧専用の運用ダッシュボード
+## 運用ダッシュボード
 
 業務アプリとは別のユーザー・venv・プロセスで動くダッシュボードを追加しています。
-概要、固定4サービスとプロセス、Journal、cron/Timer、許可DBの完全一致検索、
-注文・関連履歴を提供します。初期設定では操作・DB公開・peerは無効です。
-通知送信機能はありません。業務 `main.py` はimportしません。
+概要、固定4サービスとプロセス、Journal、cron/Timer、許可DBの完全一致検索を提供します。
+「通知テスト」では、宛先確認後に加盟店OA端末へのAPNs・電話番号指定のSMSを個別送信できます。
+業務アプリの操作・送信許可変更・DB公開・peerは無効です。業務 `main.py` はimportしません。
 
 導入・権限・未設定項目・切戻しは [OPS_DASHBOARD.md](docs/OPS_DASHBOARD.md) を参照してください。
 ダッシュボード追加からはGitHub経由で配備し、ローカルコピーで導入しません。
