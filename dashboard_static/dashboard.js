@@ -49,7 +49,7 @@
     merchant_loginid_not_unique: "ログインIDが重複しているため送信できません。",
     merchant_has_no_push_tokens: "加盟店にプッシュトークンが登録されていません。",
     merchant_lookup_failed: "加盟店を検索できません。DB接続・設定を確認してください。",
-    too_many_merchant_targets: "この画面の上限は1加盟店10端末です。対象の登録内容を確認してください。",
+    too_many_merchant_targets: "送信先トークンが処理上限（1,000件）を超えています。登録内容を確認してください。",
     merchant_targets_changed_preview_again: "確認後に加盟店のトークン・通知音設定が変更されました。宛先を再確認してください。",
     invalid_phone: "電話番号の形式を確認してください。",
     empty_or_invalid_text: "通知本文を入力してください。",
@@ -516,13 +516,13 @@
   }
   function describeNotification(result) {
     return (result.operation === "apns" ? "iOSプッシュ / " + result.environment + " / 加盟店: " + result.loginid_hint : "SMS / 電話番号: " + result.phone_hint)
-      + "\n対象: " + result.target_count + "件 / 本文: " + result.text_characters + "文字";
+      + (result.operation === "apns" ? "\n送信先トークン数: " : "\n送信先電話番号数: ") + result.target_count + "件 / 本文: " + result.text_characters + "文字";
   }
   async function followNotificationJob(jobId, phase) {
     lockNotificationForm(true);
     $("notification-result").textContent = phase === "send" ? "送信処理中です。再送せず、このままお待ちください。" : "宛先を確認しています（未送信）。";
     try {
-      for (let attempt = 0; attempt < 180; attempt++) {
+      for (;;) {
         const response = await api("notification-tests/jobs/" + encodeURIComponent(jobId));
         const job = response.data;
         if (job.state === "completed") {
@@ -531,7 +531,9 @@
             notificationPlan = result.confirmation_id;
             $("notification-preview-detail").textContent = describeNotification(result);
             $("notification-confirmation").hidden = false;
-            $("notification-result").textContent = "宛先確認が完了しました。まだ送信していません。";
+            $("notification-confirmation").scrollIntoView({block: "center", behavior: "smooth"});
+            $("notification-result").classList.remove("notification-error");
+            $("notification-result").textContent = "宛先確認が完了しました。まだ送信していません。上の確認チェックを付けて「テスト送信する」を押してください。";
           } else {
             resetNotificationPlan();
             let text = result.outcome === "error" ? notificationMessage(result.error) : (result.operation ? describeNotification(result) + "\n" : "");
@@ -539,14 +541,15 @@
             else if (result.outcome === "provider_response_received") text += "空電APIから応答を受信しました。status: " + result.karaden_status + " / message ID: " + (result.karaden_message_id || "取得なし") + "\n配信成功は断定できません。端末で着信を確認してください。";
             else if (result.outcome === "incomplete") text += "APNsの一部が未受理または結果不明です。受理: " + result.accepted_count + "/" + result.target_count + "\n" + (result.results || []).map(x => "対象" + x.target_index + ": " + x.outcome + " / HTTP " + (x.http_status || "不明") + (x.reason ? " / " + x.reason : "")).join("\n");
             else if (result.outcome !== "error") text += notificationMessage(result.error || "test_sender_unavailable");
+            $("notification-result").classList.toggle("notification-error", !["accepted", "provider_response_received"].includes(result.outcome));
             $("notification-result").textContent = text + "\n処理日時: " + fmtTime(job.completed_at);
           }
           success(response);
           return;
         }
+        if (phase === "send" && job.target_count) $("notification-result").textContent = job.target_count + "件の送信先トークンへ送信処理中です。再送せず、お待ちください。";
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
-      throw new Error("test_sender_unavailable");
     } catch (error) {
       resetNotificationPlan();
       $("notification-result").textContent = notificationMessage(error.message) + (phase === "send" ? "\n結果が不明です。着信を確認するまで再送しないでください。" : "");
@@ -557,7 +560,7 @@
     $("notification-apns-fields").hidden = !apns;
     $("notification-phone-field").hidden = apns;
     $("notification-text").value = apns ? "HTTP/2によるプッシュ送信テスト" : "";
-    $("notification-kind-note").textContent = apns ? "加盟店の登録トークンへ送信します（最大10端末）。最初の「宛先を確認」では送信しません。" : "指定番号1件へSMSを送信します。最初の「宛先を確認」では送信しません。";
+    $("notification-kind-note").textContent = apns ? "加盟店の登録トークン全件へ送信します（空欄・重複を除く）。最初の「宛先を確認」では送信しません。" : "指定番号1件へSMSを送信します。最初の「宛先を確認」では送信しません。";
     resetNotificationPlan();
   });
   $("notification-form").addEventListener("input", resetNotificationPlan);
@@ -566,6 +569,7 @@
     event.preventDefault();
     if (notificationWorking || !notificationEnabled) return;
     resetNotificationPlan(); lockNotificationForm(true);
+    $("notification-result").classList.remove("notification-error");
     const kind = $("notification-kind").value;
     const body = {kind, text: $("notification-text").value};
     if (kind === "apns") Object.assign(body, {loginid: $("notification-loginid").value, environment: $("notification-environment").value});
@@ -577,6 +581,7 @@
     if (notificationWorking || !notificationPlan || !$("notification-confirm").checked) return;
     const confirmation = notificationPlan;
     resetNotificationPlan(); lockNotificationForm(true);
+    $("notification-result").classList.remove("notification-error");
     try {
       const response = await api("notification-tests/send", {confirmation_id: confirmation, confirmed: true});
       sessionStorage.setItem("weblink-notification-job", response.data.job_id);

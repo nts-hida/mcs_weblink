@@ -161,15 +161,15 @@
               </div>
               <label id="notification-phone-field" hidden>電話番号<input id="notification-phone" type="tel" maxlength="64" placeholder="09012345678" /></label>
               <label>通知本文<textarea id="notification-text" rows="4" maxlength="4096">HTTP/2によるプッシュ送信テスト</textarea></label>
-              <p id="notification-kind-note" class="privacy-note">加盟店の登録トークンへ送信します（最大10端末）。最初の「宛先を確認」では送信しません。</p>
-              <div><button id="notification-preview" type="submit" class="button primary">宛先を確認（まだ送信しません）</button></div>
+              <p id="notification-kind-note" class="privacy-note">加盟店の登録トークン全件へ送信します（空欄・重複を除く）。最初の「宛先を確認」では送信しません。</p>
+              <div><button id="notification-preview" type="submit" class="button primary">① 宛先を確認（未送信）</button></div>
             </form>
             <div id="notification-confirmation" class="notification-confirmation" hidden>
               <h3>送信前の確認</h3>
               <p id="notification-preview-detail"></p>
               <p class="privacy-note">確認は2分間有効です。「テスト送信する」で実際に通知を送ります。</p>
               <label class="notification-check"><input id="notification-confirm" type="checkbox" />宛先と本文を確認しました</label>
-              <button id="notification-send" class="button primary" disabled>テスト送信する</button>
+              <button id="notification-send" class="button primary" disabled>② テスト送信する</button>
             </div>
             <div id="notification-result" class="notification-result" role="status" aria-live="polite">種類・宛先・本文を指定して、まず宛先を確認してください。</div>
             <p class="privacy-note">端末への着信は実端末で確認してください。タイムアウト等で結果が不明な場合は、自動再送しません。</p>

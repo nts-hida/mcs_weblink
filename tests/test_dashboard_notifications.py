@@ -61,7 +61,7 @@ class JobTests(unittest.TestCase):
         job = self.service.send('operator', {'confirmation_id': plan, 'confirmed': True})
         self.assertEqual(wait_job(self.service, 'operator', job)['result']['outcome'], 'accepted')
         self.assertEqual(self.sender.call_count, 2)
-        self.assertEqual(self.sender.call_args.args[0], APNS | {'action': 'send', 'expected_snapshot': 'synthetic-snapshot'})
+        self.assertEqual(self.sender.call_args.args[0], APNS | {'action': 'send', 'expected_snapshot': 'synthetic-snapshot', 'expected_target_count': 1})
         with self.assertRaises(DashboardError):
             self.service.send('operator', {'confirmation_id': plan, 'confirmed': True})
         with self.assertRaises(DashboardError):
@@ -125,12 +125,30 @@ class SenderTests(unittest.TestCase):
         snapshot = result['_snapshot']
         request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns)
         self.assertTrue(apns.call_args.kwargs['send'])
-        self.assertEqual(apns.call_args.kwargs['max_targets'], 10)
+        self.assertEqual(apns.call_args.kwargs['max_targets'], 1000)
         reader.return_value = merchant | {'apple_notif_token_array': ['b' * 64]}
         apns.reset_mock()
         with self.assertRaises(request_tool.ToolError):
             request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns)
         apns.assert_not_called()
+
+    def test_preview_accepts_eleven_and_large_token_sets_without_provider_calls(self):
+        for count in [11, 1000]:
+            merchant = {'apple_notif_token_array': [format(i, '064x') for i in range(count)], 'sound_setting': '1'}
+            result = request_tool.execute(APNS | {'action': 'preview'}, {}, merchant_reader=lambda *_: merchant)
+            self.assertEqual(result['outcome'], 'preview')
+            self.assertTrue(result['dry_run'])
+            self.assertEqual(result['target_count'], count)
+            self.assertEqual(result['results'], [])
+
+    def test_large_send_results_and_budget_are_not_limited_to_ten_targets(self):
+        data = {'outcome': 'incomplete', 'results': [{'target_index': i, 'outcome': 'rejected', 'http_status': 400, 'reason': 'BadDeviceToken'} for i in range(1000)]}
+        raw = json.dumps(data).encode()
+        self.assertGreater(len(raw), 65536)
+        with patch('notification_dashboard.subprocess.run', return_value=MagicMock(returncode=0, stdout=raw)) as run:
+            result = invoke_sender(APNS | {'action': 'send', 'expected_target_count': 1000})
+        self.assertEqual(len(result['results']), 1000)
+        self.assertGreater(run.call_args.kwargs['timeout'], 150)
 
     def test_invalid_loginid_refused_before_db_and_sms_maps_exact_input(self):
         reader = MagicMock()

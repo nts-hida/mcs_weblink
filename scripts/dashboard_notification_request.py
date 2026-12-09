@@ -18,7 +18,7 @@ def execute(payload, settings, merchant_reader=read_merchant, apns=run_apns, sms
         raise ToolError('invalid_notification_test')
     send = payload['action'] == 'send'
     kind = payload.get('kind')
-    allowed = {'kind', 'action', 'text', 'loginid', 'environment', 'expected_snapshot'} if kind == 'apns' else {'kind', 'action', 'text', 'phone'}
+    allowed = {'kind', 'action', 'text', 'loginid', 'environment', 'expected_snapshot', 'expected_target_count'} if kind == 'apns' else {'kind', 'action', 'text', 'phone'}
     if kind not in {'apns', 'sms'} or set(payload) - allowed:
         raise ToolError('invalid_notification_test')
     if kind == 'sms':
@@ -29,13 +29,13 @@ def execute(payload, settings, merchant_reader=read_merchant, apns=run_apns, sms
     if payload.get('environment') not in {'production', 'sandbox'}:
         raise ToolError('invalid_apns_options')
     merchant = merchant_reader(settings, payload['loginid'])
-    tokens = normalized_tokens(merchant.get('apple_notif_token_array'), 10)
+    tokens = normalized_tokens(merchant.get('apple_notif_token_array'), 1000)
     snapshot = hashlib.sha256(json.dumps([sorted(tokens), str(merchant.get('sound_setting', '1'))],
                                         separators=(',', ':')).encode()).hexdigest()
     if send and payload.get('expected_snapshot') != snapshot:
         raise ToolError('merchant_targets_changed_preview_again')
     result = apns(settings, payload.get('loginid'), payload.get('text'), send=send,
-                  environment=payload.get('environment'), max_targets=10,
+                  environment=payload.get('environment'), max_targets=1000, workers=4,
                   merchant_reader=lambda *_: merchant)
     if not send:
         result['_snapshot'] = snapshot

@@ -5,6 +5,7 @@ the explicit, process-local request to send. Never modifies the production
 WEBLINK_ENABLE_DELIVERY value, files, DB records, cron, or systemd services.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import getpass
 import json
@@ -196,10 +197,12 @@ def new_oa_client(settings, environment):
 
 
 def run_apns(settings, loginid, text=DEFAULT_APNS_TEXT, *, send=False,
-             environment='production', max_targets=100,
+             environment='production', max_targets=100, workers=1,
              merchant_reader=read_merchant, client_factory=new_oa_client):
     loginid, text = valid_loginid(loginid), valid_text(text)
     if environment not in {'production', 'sandbox'} or type(max_targets) is not int or not 1 <= max_targets <= 1000:
+        raise ToolError('invalid_apns_options')
+    if type(workers) is not int or not 1 <= workers <= 4:
         raise ToolError('invalid_apns_options')
     merchant = merchant_reader(settings, loginid)
     tokens = normalized_tokens(merchant.get('apple_notif_token_array'), max_targets)
@@ -217,7 +220,8 @@ def run_apns(settings, loginid, text=DEFAULT_APNS_TEXT, *, send=False,
         raise
     except Exception:
         raise ToolError('apns_configuration_unusable') from None
-    for index, token in enumerate(tokens, 1):
+    def send_one(target):
+        index, token = target
         item = {'target_index': index}
         try:
             response = client.send_message(token, text, **parameters)
@@ -231,7 +235,12 @@ def run_apns(settings, loginid, text=DEFAULT_APNS_TEXT, *, send=False,
             item.update(outcome='rejected' if known_status and status < 500 else 'unknown',
                         http_status=status if known_status else None,
                         reason=reason if isinstance(reason, str) and reason in APNS_REASONS else 'provider_error')
-        result['results'].append(item)
+        return item
+    if workers == 1:
+        result['results'] = [send_one(target) for target in enumerate(tokens, 1)]
+    else:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='apns-test') as pool:
+            result['results'] = list(pool.map(send_one, enumerate(tokens, 1)))
     result['accepted_count'] = sum(x['outcome'] == 'accepted' for x in result['results'])
     result['outcome'] = 'accepted' if result['accepted_count'] == len(tokens) else 'incomplete'
     return result

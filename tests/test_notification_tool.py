@@ -141,6 +141,39 @@ class APNsTests(unittest.TestCase):
                                merchant_reader=self.merchant(tokens), client_factory=factory)
             factory.assert_not_called()
 
+    def test_parallel_large_merchant_sends_each_unique_token_once_with_bounded_workers(self):
+        import threading
+        import time
+        from collections import Counter
+        tokens = [format(n, '064x') for n in range(17)]
+        lock, barrier = threading.Lock(), threading.Barrier(4)
+        active = [0, 0]
+        calls = []
+        def send(token, *_args, **_kwargs):
+            with lock:
+                active[0] += 1
+                active[1] = max(active)
+                calls.append(token)
+            try:
+                if int(token, 16) < 4:
+                    barrier.wait(timeout=2)
+                time.sleep(.002)
+                if token == tokens[5]:
+                    raise TimeoutError('synthetic transport failure')
+                return SimpleNamespace(status=200)
+            finally:
+                with lock:
+                    active[0] -= 1
+        client = MagicMock()
+        client.send_message.side_effect = send
+        result = tool.run_apns({}, 'synthetic', send=True, max_targets=1000, workers=4,
+                               merchant_reader=self.merchant(tokens), client_factory=lambda *_: client)
+        self.assertEqual(Counter(calls), Counter(tokens))
+        self.assertEqual(active[1], 4)
+        self.assertEqual(result['accepted_count'], 16)
+        self.assertEqual(result['results'][5]['outcome'], 'unknown')
+        self.assertEqual([x['target_index'] for x in result['results']], list(range(1, 18)))
+
     def test_oversized_apns_payload_fails_before_any_send(self):
         factory = MagicMock()
         with self.assertRaisesRegex(tool.ToolError, 'apns_payload_too_large'):

@@ -14,10 +14,18 @@ SENDER = ['/usr/bin/sudo', '-n', '-u', 'weblink', '/opt/weblink/venv/bin/python'
 
 
 def invoke_sender(payload):
+    # Each send is bounded by the number of confirmed targets, with four APNs
+    # requests at a time. Preview/SMS do not need an APNs-sized time budget.
+    timeout = 30
+    if payload.get('action') == 'send' and payload.get('kind') == 'apns':
+        count = payload.get('expected_target_count')
+        if type(count) is not int or not 1 <= count <= 1000:
+            raise ValueError('invalid_confirmed_target_count')
+        timeout = 60 + 30 * ((count + 3) // 4)
     process = subprocess.run(SENDER, input=json.dumps(payload, ensure_ascii=False).encode(), capture_output=True,
-                             timeout=150, check=False,
+                             timeout=timeout, check=False,
                              env={'PATH': '/usr/bin:/usr/sbin:/bin:/sbin', 'LANG': 'C.UTF-8'})
-    if process.returncode or len(process.stdout) > 65536:
+    if process.returncode or len(process.stdout) > 262144:
         raise ValueError('sender_failed')
     result = json.loads(process.stdout)
     if not isinstance(result, dict) or not isinstance(result.get('outcome'), str):
@@ -83,7 +91,7 @@ class NotificationTests:
             raise DashboardError('notification_test_busy', 409)
         identifier = secrets.token_urlsafe(24)
         self.jobs[identifier] = {'user': user, 'phase': phase, 'state': 'running',
-                                 'created_at': now(), 'expires': self.clock() + 900}
+                                 'target_count': payload.get('expected_target_count'), 'created_at': now(), 'expires': self.clock() + 900}
         self.active += 1
         if phase == 'send':
             self.sending = True
@@ -106,7 +114,7 @@ class NotificationTests:
                 else:
                     confirmation = secrets.token_urlsafe(32)
                     self.plans[confirmation] = {'user': self.jobs[identifier]['user'],
-                        'payload': payload | ({'expected_snapshot': snapshot} if payload['kind'] == 'apns' else {}),
+                        'payload': payload | ({'expected_snapshot': snapshot, 'expected_target_count': result['target_count']} if payload['kind'] == 'apns' else {}),
                         'expires': self.clock() + 120}
                     result.update(confirmation_id=confirmation, expires_in_seconds=120)
             self.jobs[identifier].update(state='completed', completed_at=now(), result=result,
