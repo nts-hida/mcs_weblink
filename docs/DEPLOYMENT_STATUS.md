@@ -5,7 +5,9 @@
 ## 取得元と配備コード
 
 - リポジトリ: [nts-hida/mcs_weblink](https://github.com/nts-hida/mcs_weblink)
-- 実行コードの配備SHA: `7af0f5aeafdd6619f79e02973ef9f3c5959bcf11`
+- 通知アプリの配備SHA: `7af0f5aeafdd6619f79e02973ef9f3c5959bcf11`
+- Dashboardの配備SHA: `4abc05e424e30543b9f326bbef2bb0008ff2f7fb`
+- Dashboard更新CI: [GitHub Actions / success](https://github.com/nts-hida/mcs_weblink/actions/runs/48316306713)
 - [GitHub Actions](https://github.com/nts-hida/mcs_weblink/actions/runs/48312447944): success
 - ローカル・サーバー側cloneのGit設定: `yumoto-aivision` / `y.yumoto@ai-vt.co.jp`
 - 取得方法: サーバー専用の読み取り専用Deploy Key、GitHubホスト鍵の検証あり
@@ -21,10 +23,10 @@
 |---|---|
 | 通知アプリ | `weblink.service` active、127.0.0.1:59100、6ワーカーと親1プロセス |
 | 通知送信 | `WEBLINK_ENABLE_DELIVERY=0` を維持。認証済みPOSTも503で拒否 |
-| Dashboard | `weblink-ops-dashboard.service` active、127.0.0.1:64800、閲覧専用 |
+| Dashboard | `weblink-ops-dashboard.service` active、127.0.0.1:64800、監視・個別通知テスト |
 | nginx | active、127.0.0.1:8080、`/ops/` 以下はBasic認証必須 |
 | ブラウザーの入口 | SSH転送先の `http://127.0.0.1:18080/ops/` |
-| DB閲覧・注文検索 | 専用read資格情報・公開範囲・日時型の確認待ちで無効 |
+| DB閲覧 | 専用read資格情報・公開範囲・日時型の確認待ちで無効 |
 | 通知テストツール | `/opt/weblink/notification-tools` に配置。実送信未実施 |
 | 自動起動 | 通知アプリとDashboardはdisabledを維持。今回はstartのみ |
 
@@ -38,7 +40,7 @@ GitHubへパスワードや認証付きURLを保存しません。
 
 ## 検証結果
 
-- WebLink11のPython 3.12.15・既存lock依存で全94件のオフライン試験とpip checkに成功。
+- WebLink11のPython 3.12.15・既存lock依存で全105件のオフライン試験とpip checkに成功。
 - Dashboard専用ユーザー・venv・helper・sudoers・unit・nginxを導入し、構文・権限を検証。
 - 未認証のHTML・API・assets・healthを401で拒否し、偽装ユーザーヘッダーも拒否。
 - 実機のsystemd sandbox内から概要・サービス・ログ・定期処理を取得できることを確認。
@@ -57,3 +59,20 @@ Dashboardの復元manifestも保存しています。実機での切戻し操作
 
 専用readアカウントによるDB参照、日時の保存基準・索引、正式TLS管理URL・管理元制限、
 再起動後の自動起動方針、本番切替は今後の運用作業として残っています。
+
+## 通知テスト画面への更新
+
+ユーザーの依頼により、注文・関連履歴の画面・専用APIと、DashboardからのOrderData/OrderActionData参照を削除しました。
+左メニューに「通知テスト」を追加し、加盟店loginid指定のAPNs・電話番号/本文指定のSMSを
+宛先確認後に個別送信できるようにしています。FCMの表示・テストは提供しません。
+
+確認は2分間・1回有効で、APNsの確認後にトークン・通知音が変われば再確認を要求します。
+送信は上限付きの独立ジョブで処理し、同時実送信は1件まで。タイムアウト時に自動再送しません。
+業務の送信許可フラグは0を維持したまま、個別通知テストのスイッチだけを明示的に有効化しました。
+
+Dashboardだけを更新・再起動し、業務アプリのPID・状態・envおよび管理者の定期処理が
+維持されたことを確認しました。全105件の実機オフライン試験、Desktop/390pxの模擬送信フロー、
+実機のSMSプレビュー（未送信）を確認しています。実機ブラウザー検証で送信要求は0件です。
+
+業務env・鍵をDashboard自身が直接読むこと、およびsudo経由の任意Python実行は拒否されます。
+個別テストだけ、固定スクリプトをweblinkとして実行します。詳細は [OPS_DASHBOARD.md](OPS_DASHBOARD.md) を参照してください。

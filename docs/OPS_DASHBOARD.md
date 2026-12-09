@@ -190,11 +190,11 @@ readアカウントは原因調査が終わるまで保護して保持し、DB�
 
 ## 検証と未実施項目
 
-ローカルのPython 3.12.9、Tornado 6.6、PyMongo 4.19.0、dnspython 2.9.2で45件の
+ローカルのPython 3.12.9、Tornado 6.6、PyMongo 4.19.0、dnspython 2.9.2で56件の
 Dashboard試験に成功しています。ブラウザーのデスクトップ・390px幅で、合成データの
 画面表示・タブ・詳細・未設定DB・取得失敗表示を確認しています。実DBや稼働ログは使用していません。
 
-2026-12-09に実機のGitHub配備、全94件のオフライン試験、systemd/sudoers/nginx構文、
+2026-12-09に実機のGitHub配備、全105件のオフライン試験、systemd/sudoers/nginx構文、
 Basic認証、helperの権限境界、CSRF・操作拒否、PIDと実プロセスの一致を確認しました。
 通知送信は無効で、業務envと管理者・ユーザーの定期処理は維持しています。
 
