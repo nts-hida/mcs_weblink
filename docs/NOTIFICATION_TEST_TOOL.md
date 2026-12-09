@@ -119,12 +119,15 @@ HTTPSの証明書を検証し、redirect・環境由来proxy・自動再送は�
 | preview | 送信していない。Aは加盟店の照合・token確認まで、Bは入力確認まで |
 | accepted（A） | 全対象についてAPNsのHTTP 200を受信。実端末の表示・着信確認とは別 |
 | incomplete（A） | 拒否または不明な対象あり。対象indexごとの結果を返す |
-| provider_response_received（B） | 空電APIの応答を取得。karaden_status/message IDを確認する段階で、配信成功とは断定しない |
+| accepted（B） | 空電status=100、リクエスト受付成功。実端末の着信とは別 |
+| rejected（B） | 空電status=201〜999、リクエスト受付失敗。201は認証エラー |
 | unknown / http_error（B） | 通信・応答の異常。送信済みか確定できない場合を含む |
 
-終了コード0はプレビュー・APNs受理・SMSのAPI応答取得、1は入力/設定/検索のエラー、
+終了コード0はプレビュー・APNs受理・空電status=100の受付成功、1は入力/設定/検索のエラー、
 2は送信結果の不完全・不明、130は中断です。SMSの終了コード0だけで業務上の成功を判定しません。
-SMSのstatusの成否判定は、契約先の実応答仕様と照合します。
+SMSのstatusは、提供された空電プッシュAPI仕様書v3.1.5のP7〜8と照合しています。
+HTTP 200と空電statusを区別し、受付成功は100、201〜999は受付失敗です。
+201はToken・SecurityCode・送信元IP等の認証エラーで、messageIdは受付成功時だけ返る仕様です。
 着信は承認されたテスト端末・電話で別に確認します。
 
 timeoutや中断は受付後の可能性があります。ツールは再送しません。

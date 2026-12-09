@@ -25,6 +25,19 @@ JST = dt.timezone(dt.timedelta(hours=9), 'JST')
 TEST_STATUS = '101010101010'
 DEFAULT_APNS_TEXT = 'HTTP/2によるプッシュ送信テスト'
 SMS_TEXT_FIELDS = ('DocomoMessage', 'SoftbankMessage', 'RakutenMessage', 'AuMessage', 'OptionMessage')
+# Contract's legacy API specification v3.1.5, sections 2.1.2-2.1.3.
+# HTTP 200 means API connectivity; only body status 100 means acceptance.
+KARADEN_FAILURES = {
+    201: 'karaden_authentication_failed',
+    202: 'karaden_invalid_phone', 203: 'karaden_recipient_restricted',
+    204: 'karaden_invalid_permit_date', 205: 'karaden_invalid_tracking_code',
+    207: 'karaden_short_url_unavailable', 208: 'karaden_invalid_short_url_flag',
+    210: 'karaden_country_not_supported', 211: 'karaden_invalid_carrier',
+    212: 'karaden_invalid_deadline', 213: 'karaden_deadline_expired',
+    301: 'karaden_docomo_message_invalid', 302: 'karaden_softbank_message_invalid',
+    303: 'karaden_au_message_invalid', 304: 'karaden_option_message_invalid',
+    701: 'karaden_short_url_failed', 999: 'karaden_provider_internal_error',
+}
 APNS_REASONS = frozenset({
     'BadDeviceToken', 'DeviceTokenNotForTopic', 'BadTopic', 'TopicDisallowed',
     'Unregistered', 'InvalidProviderToken', 'ExpiredProviderToken',
@@ -307,10 +320,16 @@ def run_sms(settings, phone, text, *, send=False, session_factory=None):
                     return result
                 result['karaden_status'] = safe_provider_code(payload.get('status'))
                 result['karaden_message_id'] = safe_message_id(payload.get('messageId'))
-                if 200 <= status < 300 and result['karaden_status'] is not None:
-                    result['outcome'] = 'provider_response_received'
+                code = result['karaden_status']
+                if not 200 <= status < 300:
+                    result['outcome'] = 'http_error'
+                elif code == '100':
+                    result.update(outcome='accepted', provider_accepted=True)
+                elif code and code.isdecimal() and 201 <= int(code) <= 999:
+                    result.update(outcome='rejected', provider_accepted=False,
+                                  error=KARADEN_FAILURES.get(int(code), 'karaden_request_rejected'))
                 else:
-                    result['outcome'] = 'http_error' if not 200 <= status < 300 else 'unknown'
+                    result.update(outcome='unknown', error='unrecognized_karaden_status')
     except Exception:
         # A timeout can follow acceptance; never claim not_sent or auto-retry.
         result.update(outcome='unknown', error='sms_transport_error')

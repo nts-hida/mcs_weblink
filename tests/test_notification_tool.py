@@ -186,7 +186,7 @@ class SMSTests(unittest.TestCase):
     def session(self, body=None, status=200):
         response = MagicMock()
         response.status_code = status
-        response.iter_content.return_value = [json.dumps(body if body is not None else {'status': '200', 'messageId': 'synthetic-message-id'}).encode()]
+        response.iter_content.return_value = [json.dumps(body if body is not None else {'status': '100', 'messageId': 'synthetic-message-id'}).encode()]
         session = MagicMock()
         session.post.return_value.__enter__.return_value = response
         factory = MagicMock()
@@ -211,9 +211,9 @@ class SMSTests(unittest.TestCase):
     def test_sms_exact_form_fields_verified_tls_no_redirect_and_one_request(self):
         factory, session, response = self.session()
         result = tool.run_sms(SMS_SETTINGS, '090-1234-5678', 'synthetic-private-text', send=True, session_factory=factory)
-        self.assertEqual(result['outcome'], 'provider_response_received')
+        self.assertEqual(result['outcome'], 'accepted')
         self.assertFalse(result['device_delivery_confirmed'])
-        self.assertEqual(result['karaden_status'], '200')
+        self.assertEqual(result['karaden_status'], '100')
         self.assertEqual(result['karaden_message_id'], 'synthetic-message-id')
         session.post.assert_called_once()
         args = session.post.call_args
@@ -227,6 +227,27 @@ class SMSTests(unittest.TestCase):
         self.assertFalse(session.trust_env)
         for private in ['synthetic-sms-key', 'synthetic-security-code', '09012345678', 'synthetic-private-text']:
             self.assertNotIn(private, json.dumps(result))
+
+    def test_karaden_authentication_failure_is_rejected_even_when_http_is_200(self):
+        factory, session, _ = self.session({'status': '201'})
+        result = tool.run_sms(SMS_SETTINGS, '09012345678', 'synthetic', send=True, session_factory=factory)
+        self.assertEqual(result['http_status'], 200)
+        self.assertEqual(result['outcome'], 'rejected')
+        self.assertFalse(result['provider_accepted'])
+        self.assertEqual(result['error'], 'karaden_authentication_failed')
+        self.assertIsNone(result['karaden_message_id'])
+        session.post.assert_called_once()
+
+    def test_karaden_body_status_has_its_own_success_and_failure_codes(self):
+        for body, outcome in [({'status': '100', 'messageId': 'synthetic-id'}, 'accepted'),
+                              ({'status': 202}, 'rejected'), ({'status': '999'}, 'rejected'),
+                              ({'status': '200'}, 'unknown'), ({'status': '2010'}, 'unknown'),
+                              ({'status': 'success'}, 'unknown')]:
+            with self.subTest(body=body):
+                factory, session, _ = self.session(body)
+                result = tool.run_sms(SMS_SETTINGS, '09012345678', 'synthetic', send=True, session_factory=factory)
+                self.assertEqual(result['outcome'], outcome)
+                session.post.assert_called_once()
 
     def test_transport_timeout_is_unknown_no_retry_and_hides_exception(self):
         factory, session, response = self.session()

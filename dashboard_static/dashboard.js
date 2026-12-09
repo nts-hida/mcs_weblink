@@ -51,6 +51,12 @@
     merchant_lookup_failed: "加盟店を検索できません。DB接続・設定を確認してください。",
     too_many_merchant_targets: "送信先トークンが処理上限（1,000件）を超えています。登録内容を確認してください。",
     merchant_targets_changed_preview_again: "確認後に加盟店のトークン・通知音設定が変更されました。宛先を再確認してください。",
+    karaden_authentication_failed: "空電APIが認証エラーで送信リクエストを拒否しました。Token・SecurityCode・送信元IPの許可設定を確認してください。",
+    karaden_invalid_phone: "空電APIが電話番号の不正・未指定として受付を拒否しました。",
+    karaden_recipient_restricted: "電話番号または送信先の国が制限されています。",
+    karaden_provider_internal_error: "空電側の内部エラーにより受付が拒否されました。",
+    karaden_request_rejected: "空電APIが送信リクエストの受付を拒否しました。statusを仕様書で確認してください。",
+    unrecognized_karaden_status: "未定義の空電statusが返りました。受付成功とは判定できません。",
     invalid_phone: "電話番号の形式を確認してください。",
     empty_or_invalid_text: "通知本文を入力してください。",
     apns_payload_too_large: "APNsの本文が長すぎます。短くして再確認してください。",
@@ -537,7 +543,9 @@
           } else {
             resetNotificationPlan();
             let text = result.outcome === "error" ? notificationMessage(result.error) : (result.operation ? describeNotification(result) + "\n" : "");
-            if (result.outcome === "accepted") text += "APNsが全対象を受理しました。端末で着信を確認してください。";
+            if (result.outcome === "accepted" && result.operation === "apns") text += "APNsが全対象を受理しました。端末で着信を確認してください。";
+            else if (result.outcome === "accepted" && result.operation === "sms") text += "空電APIが送信リクエストを受け付けました（status: 100）。message ID: " + (result.karaden_message_id || "未取得・要確認") + "\n端末で着信を確認してください。";
+            else if (result.outcome === "rejected" && result.operation === "sms") text += "受付失敗 / 空電status: " + result.karaden_status + "\n" + notificationMessage(result.error);
             else if (result.outcome === "provider_response_received") text += "空電APIから応答を受信しました。status: " + result.karaden_status + " / message ID: " + (result.karaden_message_id || "取得なし") + "\n配信成功は断定できません。端末で着信を確認してください。";
             else if (result.outcome === "incomplete") text += "APNsの一部が未受理または結果不明です。受理: " + result.accepted_count + "/" + result.target_count + "\n" + (result.results || []).map(x => "対象" + x.target_index + ": " + x.outcome + " / HTTP " + (x.http_status || "不明") + (x.reason ? " / " + x.reason : "")).join("\n");
             else if (result.outcome !== "error") text += notificationMessage(result.error || "test_sender_unavailable");
