@@ -123,8 +123,9 @@ MongoDBのTLSは既存構成に合わせて既定値0です。TLSを使用する
 
 ## GitHubと配備
 
-リポジトリのURL確定後、通知アプリ・運用ダッシュボードと付属ファイルを含む
-このリポジトリ全体をpushします。元サーバーごとの原本、実際の設定ファイル、
+共通リポジトリは [nts-hida/mcs_weblink](https://github.com/nts-hida/mcs_weblink) です。
+通知アプリ・運用ダッシュボードと付属ファイルをまとめて管理します。
+元サーバーごとの原本、実際の設定ファイル、
 APNs鍵、サーバー構成書は含めません。
 
 サーバー側はWebルート外の `/opt/weblink/source` に、読み取り専用Deploy Keyで
@@ -142,7 +143,9 @@ cloneする方式を使用します。GitHub Actionsは構文・依存・オフ�
 6. 配備SHAを記録し、送信無効のままローカル確認を行う。
 7. 本番切替と実送信試験は、承認済みの環境・宛先・接続元が決まってから実施する。
 
-今回の配置は、GitHub準備前の初期構築用コピーです。GitHubからの取得・配備は未実施です。
+2026-12-09にGitHub経由で通知アプリ・Dashboard・通知テストツールを配備しました。
+通知送信を無効にして通知アプリとDashboardを起動しています。
+配備SHA・確認結果・接続方式は [DEPLOYMENT_STATUS.md](docs/DEPLOYMENT_STATUS.md) を参照してください。
 
 nginxの本番用候補と未有効化での準備方法は [NGINX_PRODUCTION.md](docs/NGINX_PRODUCTION.md)
 を参照してください。旧2台の設定を基に用意し、検証用listenerとは別に管理します。

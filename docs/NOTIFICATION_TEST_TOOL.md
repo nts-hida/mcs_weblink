@@ -124,8 +124,10 @@ timeoutや中断は受付後の可能性があります。ツールは再送し�
 
 ## サーバーへの配置
 
-現時点ではローカル実装・モック試験までで、GitHub準備待ちです。実通知や実DBでの照合は未実施です。
-サーバーではGitHubのレビュー済みcommitを取得してから、ツールをWebルート外へ配置します。
+2026-12-09にGitHubのcommit `7af0f5aeafdd6619f79e02973ef9f3c5959bcf11` から
+WebLink11の `/opt/weblink/notification-tools` へ配置しました。
+実通知や実DBでの照合は未実施です。
+今後もサーバーではGitHubのレビュー済みcommitから、ツールをWebルート外へ配置します。
 管理cloneのrootから実施する配置例です。サービスは起動しません。
 
 ```bash

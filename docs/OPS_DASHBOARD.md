@@ -8,8 +8,10 @@
 
 ## 実装範囲と現在の導入状態
 
-ローカル実装とオフライン試験を完了しました。GitHub URLが未確定のため、サーバーへの
-配備・起動は保留しています。この文書のコマンドは、実行済みの記録ではありません。
+2026-12-09にGitHub経由でWebLink11へ配備し、閲覧専用で起動しました。
+nginxはloopbackで待ち受け、SSH転送とBasic認証を経由してアクセスします。
+実行コードのSHAと受入結果は [DEPLOYMENT_STATUS.md](DEPLOYMENT_STATUS.md) を参照してください。
+本書の導入コマンドは、今後の作業手順として記載しています。
 
 業務アプリの起動・停止・再起動、送信許可の変更、通知送信、DB書込み、cron編集、
 任意URLへの疎通、peer接続は実装していません。操作用の設定をtrueにしても利用できません。
@@ -49,8 +51,8 @@ root helperは独立したallowlistを持ち、start/stop/restartや任意パス
 
 サービスの `NoNewPrivileges=false` は限定sudoを使うための選択です。
 ProtectSystem=strict / ProtectHome / PrivateTmpを設定し、sudoのtimestamp領域だけを
-`ReadWritePaths=/run/sudo` としています。実機のsystemd sandbox内からhelperを実行できることは、
-GitHub配備後の受入確認が必要です。
+`ReadWritePaths=/run/sudo` としています。実機のsystemd sandbox内から、
+概要・サービス・ログ・定期処理のhelperが利用できることを確認しました。
 
 ## 認証とブラウザーの保護
 
@@ -193,9 +195,13 @@ readアカウントは原因調査が終わるまで保護して保持し、DB�
 Dashboard試験に成功しています。ブラウザーのデスクトップ・390px幅で、合成データの
 画面表示・タブ・詳細・未設定DB・取得失敗表示を確認しています。実DBや稼働ログは使用していません。
 
-実機のGitHub配備、systemd/sudoers/nginx構文と認証、専用readアカウント・業務データ・索引、
-実機での権限境界、正式TLS管理URL、実機切戻しは未実施です。これらが揃うまで、
-ガイドの初回導入完了条件を満たしたとは扱いません。
+2026-12-09に実機のGitHub配備、全94件のオフライン試験、systemd/sudoers/nginx構文、
+Basic認証、helperの権限境界、CSRF・操作拒否、PIDと実プロセスの一致を確認しました。
+通知送信は無効で、業務envと管理者・ユーザーの定期処理は維持しています。
+
+専用readアカウント・業務データ・索引、正式TLS管理URL、実機切戻しは未実施です。
+DB閲覧は未設定のままです。初期のSSH転送版として利用できる状態であり、
+ガイドに記載された正式公開を含む全完了条件はまだ満たしていません。
 
 ## 日時は日本時間
 
