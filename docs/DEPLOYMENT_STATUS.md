@@ -1,6 +1,8 @@
 # WebLink11 GitHub配備・起動記録
 
-実施日: 2026-12-09 JST
+初回実施日: 2026-12-09 JST
+
+現在の稼働状態は末尾「2026-12-10」を参照してください。以下の12月9日の記録は当時の状態です。
 
 ## 取得元と配備コード
 
@@ -89,7 +91,35 @@ POST /out_boundへ通常の認証情報で送信し、受信認証・入力検�
 OAは既存のTO_OA_MESSAGEにmode=2/merchant_loginidの入力を追加し、既存のOA送信関数を使用します。
 OA送信は非同期のため、画面はAPI受付と着信を区別します。詳細はOUT_BOUND_API.mdを参照してください。
 
-通知送信を有効化する明示指示に基づきWEBLINK_ENABLE_DELIVERYを1へ変更します。
+通知送信を有効化する明示指示に基づきWEBLINK_ENABLE_DELIVERY=1を設定しました。
 再起動時はrootのアプリ用@rebootブロックからweblink.serviceとDashboard unitをstartします。
 管理者の定期処理は保持し、Pythonをrootで直接起動する旧cronは有効化しません。
 実際のOS再起動や本番公開nginxの有効化・WebFront切替はこの作業に含めません。
+
+
+配備済みのアプリ・Dashboardはいずれも `ee135929d28c85fb756c3cd3dcadb6736a87ae92` です。
+[GitHub Actions](https://github.com/nts-hida/mcs_weblink/actions/runs/48442698289) は成功し、
+WebLink11のPython 3.12.15・lock依存で全116件の試験とpip checkに成功しています。
+
+rootのcrontabには次のアプリ専用ブロックを登録しました。
+
+```cron
+# BEGIN WEBLINK11 APPLICATION STARTUP
+@reboot /usr/bin/systemctl start weblink.service
+@reboot /usr/bin/systemctl start weblink-ops-dashboard.service
+# END WEBLINK11 APPLICATION STARTUP
+```
+
+自動起動はcronが担当するため、上記2つのsystemd unitのUnitFileStateはdisabledのままです。
+両サービスはactiveで、nginx・crondはactive/enabledです。同じstartコマンドを実行しても
+MainPIDが変わらず、二重起動しないことを確認しました。OS再起動試験は行っていません。
+
+業務envは送信許可フラグ以外の値が維持され、既存の管理者・ユーザーcronと
+/etc/cron.*、/etc/crontab、/etc/anacrontabは配備前後のハッシュが一致しました。
+秘密env・APNs鍵のDashboardユーザーによる直接読取りと、任意Pythonのsudo実行は引き続き拒否されます。
+
+本番実機では、固定ブリッジから通常認証付きでnginxの/out_boundへPOSTし、
+空本文の入力エラー1002を確認しました。不正classの1000も確認しています。
+いずれも外部通知を行わない検証です。ブラウザーでは通知送信有効の状態、更新SHA、
+SMSの宛先確認までを確認し、送信要求は0件・JavaScriptエラーは0件でした。
+APNs/SMSの実送信は利用者が画面から行います。OAは非同期で、API受付と端末着信は別の確認です。
