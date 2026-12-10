@@ -149,15 +149,15 @@
         </section>
         <section id="panel-notifications" class="panel" aria-label="通知テスト">
           <div id="notification-status" class="banner neutral">
-            業務の通知送信設定は変更しません。この画面で送信を確定したテストだけを実行します。
+            この画面の送信操作は、稼働中の /out_bound に認証付きでリクエストします。
           </div>
           <article class="card">
-            <div class="card-heading"><h2>APNs / 空電プッシュの送信テスト</h2><span class="tag">手動送信</span></div>
+            <div class="card-heading"><h2>/out_bound 経由の通知テスト</h2><span class="tag">手動送信</span></div>
             <form id="notification-form" class="notification-form" autocomplete="off">
               <label>通知の種類<select id="notification-kind"><option value="apns">A: iOSプッシュ（加盟店OA端末）</option><option value="sms">B: SMS（空電プッシュ）</option></select></label>
               <div id="notification-apns-fields" class="notification-fields">
                 <label>加盟店ログインID<input id="notification-loginid" maxlength="128" placeholder="MerchantBaseDataのloginid" /></label>
-                <label>APNsの環境<select id="notification-environment"><option value="production">本番端末（production）</option><option value="sandbox">開発端末（sandbox）</option></select></label>
+                <label>送信経路<select id="notification-environment"><option value="production">/out_bound のOA通知処理</option></select></label>
               </div>
               <label id="notification-phone-field" hidden>電話番号<input id="notification-phone" type="tel" maxlength="64" placeholder="09012345678" /></label>
               <label>通知本文<textarea id="notification-text" rows="4" maxlength="4096">HTTP/2によるプッシュ送信テスト</textarea></label>

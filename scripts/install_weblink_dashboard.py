@@ -180,7 +180,7 @@ def verify_source(source, ref):
     for relative in CODE + ['dashboard/requirements.lock', 'dashboard/dashboard.env.example',
                             'dashboard/weblink-ops-dashboard.service', 'dashboard/weblink-ops-location.conf',
                             'dashboard/weblink-dashboard.sudoers', 'scripts/weblink_dashboard_admin.py',
-                            'scripts/dashboard_notification_request.py', 'notification_test_tool.py', 'apns_client.py']:
+                            'scripts/dashboard_notification_request.py', 'notification_test_tool.py', 'merchant_targets.py', 'apns_client.py']:
         file = source / relative
         if file.is_symlink() or not file.is_file():
             raise InstallError('invalid_source_file')
@@ -359,7 +359,7 @@ def install(args):
             raise InstallError('unsafe_sender_directory')
         os.chown(sender_dir, 0, sender_gid)
         sender_dir.chmod(0o750)
-        for relative in ['notification_test_tool.py', 'apns_client.py', 'scripts/dashboard_notification_request.py']:
+        for relative in ['notification_test_tool.py', 'merchant_targets.py', 'apns_client.py', 'scripts/dashboard_notification_request.py']:
             changes.write(sender_dir / Path(relative).name, (args.source / relative).read_bytes(), mode=0o640, gid=sender_gid)
         changes.write(SUDOERS, (args.source / 'dashboard/weblink-dashboard.sudoers').read_bytes(), mode=0o440)
         changes.write(HELPER, (args.source / 'scripts/weblink_dashboard_admin.py').read_bytes(), mode=0o755)

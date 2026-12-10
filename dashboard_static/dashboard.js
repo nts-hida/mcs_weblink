@@ -57,6 +57,10 @@
     karaden_provider_internal_error: "空電側の内部エラーにより受付が拒否されました。",
     karaden_request_rejected: "空電APIが送信リクエストの受付を拒否しました。statusを仕様書で確認してください。",
     unrecognized_karaden_status: "未定義の空電statusが返りました。受付成功とは判定できません。",
+    out_bound_delivery_disabled: "/out_bound が送信無効（503）として拒否しました。業務アプリの送信許可設定を確認してください。",
+    out_bound_request_rejected: "/out_bound がリクエストを拒否しました。下のHTTP・API応答を確認してください。",
+    out_bound_transport_error: "/out_bound の応答を確認できません。受付済みの可能性があるため、自動再送しません。",
+    out_bound_environment_is_server_managed: "APNsの環境は /out_bound の既存OA送信処理に従います。画面を再読み込みしてください。",
     invalid_phone: "電話番号の形式を確認してください。",
     empty_or_invalid_text: "通知本文を入力してください。",
     apns_payload_too_large: "APNsの本文が長すぎます。短くして再確認してください。",
@@ -521,7 +525,7 @@
     $("notification-send").disabled = working || !notificationPlan || !$("notification-confirm").checked;
   }
   function describeNotification(result) {
-    return (result.operation === "apns" ? "iOSプッシュ / " + result.environment + " / 加盟店: " + result.loginid_hint : "SMS / 電話番号: " + result.phone_hint)
+    return (result.operation === "apns" ? "iOSプッシュ / out_bound OA通知 / 加盟店: " + result.loginid_hint : "SMS / 電話番号: " + result.phone_hint)
       + (result.operation === "apns" ? "\n送信先トークン数: " : "\n送信先電話番号数: ") + result.target_count + "件 / 本文: " + result.text_characters + "文字";
   }
   async function followNotificationJob(jobId, phase) {
@@ -543,13 +547,13 @@
           } else {
             resetNotificationPlan();
             let text = result.outcome === "error" ? notificationMessage(result.error) : (result.operation ? describeNotification(result) + "\n" : "");
-            if (result.outcome === "accepted" && result.operation === "apns") text += "APNsが全対象を受理しました。端末で着信を確認してください。";
+            if (result.outcome === "submitted") text += "/out_bound がOA通知を受け付けました。APNs送信は非同期のため、このAPI応答だけではAPNs受理・着信は判定できません。端末で着信を確認してください。";
             else if (result.outcome === "accepted" && result.operation === "sms") text += "空電APIが送信リクエストを受け付けました（status: 100）。message ID: " + (result.karaden_message_id || "未取得・要確認") + "\n端末で着信を確認してください。";
-            else if (result.outcome === "rejected" && result.operation === "sms") text += "受付失敗 / 空電status: " + result.karaden_status + "\n" + notificationMessage(result.error);
-            else if (result.outcome === "provider_response_received") text += "空電APIから応答を受信しました。status: " + result.karaden_status + " / message ID: " + (result.karaden_message_id || "取得なし") + "\n配信成功は断定できません。端末で着信を確認してください。";
-            else if (result.outcome === "incomplete") text += "APNsの一部が未受理または結果不明です。受理: " + result.accepted_count + "/" + result.target_count + "\n" + (result.results || []).map(x => "対象" + x.target_index + ": " + x.outcome + " / HTTP " + (x.http_status || "不明") + (x.reason ? " / " + x.reason : "")).join("\n");
+            else if (result.outcome === "rejected") text += (result.karaden_status ? "受付失敗 / 空電status: " + result.karaden_status + "\n" : "") + notificationMessage(result.error);
             else if (result.outcome !== "error") text += notificationMessage(result.error || "test_sender_unavailable");
-            $("notification-result").classList.toggle("notification-error", !["accepted", "provider_response_received"].includes(result.outcome));
+            $("notification-result").classList.toggle("notification-error", !["accepted", "submitted"].includes(result.outcome));
+            if (result.request_path) text += "\n要求先: POST " + result.request_path + " / class=" + result.request_class + " / mode=" + result.request_mode;
+            if (result.out_bound_response) text += "\n/out_bound HTTP: " + result.http_status + "\nAPI応答: " + JSON.stringify(result.out_bound_response);
             $("notification-result").textContent = text + "\n処理日時: " + fmtTime(job.completed_at);
           }
           success(response);

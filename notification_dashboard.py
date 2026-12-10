@@ -14,14 +14,7 @@ SENDER = ['/usr/bin/sudo', '-n', '-u', 'weblink', '/opt/weblink/venv/bin/python'
 
 
 def invoke_sender(payload):
-    # Each send is bounded by the number of confirmed targets, with four APNs
-    # requests at a time. Preview/SMS do not need an APNs-sized time budget.
-    timeout = 30
-    if payload.get('action') == 'send' and payload.get('kind') == 'apns':
-        count = payload.get('expected_target_count')
-        if type(count) is not int or not 1 <= count <= 1000:
-            raise ValueError('invalid_confirmed_target_count')
-        timeout = 60 + 30 * ((count + 3) // 4)
+    timeout = 30  # The actual /out_bound API responds before asynchronous APNs completes.
     process = subprocess.run(SENDER, input=json.dumps(payload, ensure_ascii=False).encode(), capture_output=True,
                              timeout=timeout, check=False,
                              env={'PATH': '/usr/bin:/usr/sbin:/bin:/sbin', 'LANG': 'C.UTF-8'})
@@ -58,7 +51,7 @@ class NotificationTests:
             raise DashboardError('invalid_notification_test')
         if any(not isinstance(v, str) for v in payload.values()):
             raise DashboardError('invalid_notification_test')
-        if kind == 'apns' and (not payload.get('loginid', '').strip() or payload.get('environment') not in {'production', 'sandbox'}):
+        if kind == 'apns' and (not payload.get('loginid', '').strip() or payload.get('environment') != 'production'):
             raise DashboardError('invalid_notification_test')
         if kind == 'sms' and not payload.get('phone', '').strip():
             raise DashboardError('invalid_phone')

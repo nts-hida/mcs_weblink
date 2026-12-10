@@ -57,19 +57,16 @@ Bの既存実装は、同じ本文を `DocomoMessage` / `SoftbankMessage` / `Rak
 `AuMessage` / `OptionMessage` に設定して送信します。テストツールもこの形式を使います。
 キャリア仕様の独自推測による本文の変換・分割は行いません。
 
-## A/Bの通知テストツール
+## /out_bound経由の通知テスト
 
-ダッシュボードの「通知テスト」から、コマンドを使わずにA/Bのテストを実施できます。
-[scripts/test_notifications.py](scripts/test_notifications.py) は同じ送信処理を使う独立したCLIです。
+ダッシュボードの「通知テスト」から、実際のnginxへ認証付き `POST /out_bound` を送ります。
+Aは加盟店loginid指定のOA通知、Bは電話番号・本文指定のKクラスSMSです。
+受信認証・送信許可・入力検証・通常のOA/SMS送信処理を通し、外部APIへ直接送信しません。
+「宛先を確認」は未送信で、確認チェック後の送信操作だけがAPIを呼びます。
+CLIも同じAPIを使用します。
 
-- A: `loginid`の完全一致で加盟店を1件に特定し、そのレコードのプッシュトークンへ送信。
-- B: 指定電話番号1件へ、指定した本文をSMS送信。
-- 通常はプレビュー。`--send`を付けた実行だけが実送信する。
-- 業務アプリ・Dashboardを起動せず、`WEBLINK_ENABLE_DELIVERY`、DB、cron、unitを変更しない。
-- FCMのテスト機能は提供しない。
-
-APNsのプレビューは加盟店検索のためDBへ接続します。実DBを使う際はその接続経路が必要です。
-使い方・配備先・送信結果の意味は [NOTIFICATION_TEST_TOOL.md](docs/NOTIFICATION_TEST_TOOL.md) を参照してください。
+入力形式・応答の意味は [OUT_BOUND_API.md](docs/OUT_BOUND_API.md)、
+操作とCLIは [NOTIFICATION_TEST_TOOL.md](docs/NOTIFICATION_TEST_TOOL.md) を参照してください。
 
 ## 実行環境
 
@@ -145,21 +142,22 @@ cloneする方式を使用します。GitHub Actionsは構文・依存・オフ�
 7. 本番切替と実送信試験は、承認済みの環境・宛先・接続元が決まってから実施する。
 
 2026-12-09にGitHub経由で通知アプリ・Dashboard・通知テストツールを配備しました。
-通知送信を無効にして通知アプリとDashboardを起動しています。
+初回は通知送信を無効にして起動しました。2026-12-10のユーザー指示により送信を有効化し、
+通知アプリを通す通知テストとcronによる再起動時の起動を設定します。
 配備SHA・確認結果・接続方式は [DEPLOYMENT_STATUS.md](docs/DEPLOYMENT_STATUS.md) を参照してください。
 
 nginxの本番用候補と未有効化での準備方法は [NGINX_PRODUCTION.md](docs/NGINX_PRODUCTION.md)
 を参照してください。旧2台の設定を基に用意し、検証用listenerとは別に管理します。
 
 旧2台のcronと無効状態での保管は [CRON_MIGRATION.md](docs/CRON_MIGRATION.md) を参照してください。
-通知アプリの起動はsystemdに統一し、旧rootの@reboot cronとの二重起動を避けます。
+再起動時はrootのアプリ用@reboot cronから既存unitを起動します。Pythonの直接起動は登録しません。
 
 ## 運用ダッシュボード
 
 業務アプリとは別のユーザー・venv・プロセスで動くダッシュボードを追加しています。
 概要、固定4サービスとプロセス、Journal、cron/Timer、許可DBの完全一致検索を提供します。
-「通知テスト」では、宛先確認後に加盟店OA端末へのAPNs・電話番号指定のSMSを個別送信できます。
-業務アプリの操作・送信許可変更・DB公開・peerは無効です。業務 `main.py` はimportしません。
+「通知テスト」では、宛先確認後に実際の `/out_bound` 経由で加盟店OA端末へのAPNs・電話番号指定のSMSを個別送信できます。
+ダッシュボードからのサービス操作・送信許可変更・DB公開・peerは無効です。業務 `main.py` はimportしません。
 
 導入・権限・未設定項目・切戻しは [OPS_DASHBOARD.md](docs/OPS_DASHBOARD.md) を参照してください。
 ダッシュボード追加からはGitHub経由で配備し、ローカルコピーで導入しません。

@@ -65,3 +65,9 @@ systemd timerが存在します。これらの管理者設定は維持し、旧O
 今回の保管ファイルは再起動後も自動実行されません。
 将来起動を指示された場合も、コメントを外して旧cronを登録せず、承認されたsystemd方式で
 起動・自動起動・送信許可をそれぞれ確認して扱います。
+
+## 2026-12-10のユーザー指示
+
+アプリの自動起動を有効化する明示指示を受領しました。rootのアプリ用@rebootブロックから
+weblink.serviceとweblink-ops-dashboard.serviceをstartします。既存管理者cronはそのまま維持し、
+旧python直接起動の行は有効化しません。登録にはscripts/install_weblink_app_cron.pyを使用します。

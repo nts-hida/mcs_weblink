@@ -116,21 +116,55 @@ class SenderTests(unittest.TestCase):
         self.assertNotIn(SMS['text'], str(run.call_args.args))
         self.assertNotIn('shell', run.call_args.kwargs)
 
-    def test_apns_preview_and_send_pin_the_same_token_snapshot(self):
+    def test_apns_send_posts_normal_outbound_request_and_never_sends_directly(self):
         merchant = {'apple_notif_token_array': ['a' * 64], 'sound_setting': '1'}
         reader = MagicMock(return_value=merchant)
-        apns = MagicMock(side_effect=lambda *a, **k: {'outcome': 'accepted' if k['send'] else 'preview'})
-        result = request_tool.execute(APNS | {'action': 'preview'}, {}, reader, apns)
-        self.assertFalse(apns.call_args.kwargs['send'])
+        apns = MagicMock(return_value={'outcome': 'preview', 'target_count': 1, 'operation': 'apns'})
+        inbound = MagicMock(return_value=(200, {'result': 'ok', 'response': 'ok', 'notification_target_count': 1}))
+        result = request_tool.execute(APNS | {'action': 'preview'}, {}, reader, apns, inbound=inbound)
         snapshot = result['_snapshot']
-        request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns)
-        self.assertTrue(apns.call_args.kwargs['send'])
-        self.assertEqual(apns.call_args.kwargs['max_targets'], 1000)
+        inbound.assert_not_called()
+        result = request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns, inbound=inbound)
+        self.assertEqual(result['outcome'], 'submitted')
+        self.assertTrue(all(call.kwargs['send'] is False for call in apns.call_args_list))
+        inbound.assert_called_once_with({}, {'class': 'A', 'mode': '2', 'title': 'TO_OA_MESSAGE',
+            'merchant_loginid': APNS['loginid'], 'body': APNS['text'], 'recipient_fingerprint': snapshot})
         reader.return_value = merchant | {'apple_notif_token_array': ['b' * 64]}
-        apns.reset_mock()
+        inbound.reset_mock()
         with self.assertRaises(request_tool.ToolError):
-            request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns)
-        apns.assert_not_called()
+            request_tool.execute(APNS | {'action': 'send', 'expected_snapshot': snapshot}, {}, reader, apns, inbound=inbound)
+        inbound.assert_not_called()
+
+    def test_sms_send_only_calls_outbound_and_interprets_its_provider_response(self):
+        sms = MagicMock(return_value={'outcome': 'preview', 'target_count': 1, 'operation': 'sms'})
+        inbound = MagicMock(return_value=(200, {'result': 'ok', 'response': 'ok', 'karaden_status': '100', 'karaden_message_id': 'synthetic-id'}))
+        result = request_tool.execute(SMS | {'action': 'send'}, {}, sms=sms, inbound=inbound)
+        self.assertEqual(result['outcome'], 'accepted')
+        sms.assert_called_once_with({}, SMS['phone'], SMS['text'], send=False)
+        inbound.assert_called_once_with({}, {'class': 'K', 'mode': '2', 'body': SMS['text'], 'distribution_list': [{'number': SMS['phone']}]})
+
+    def test_outbound_delivery_guard_and_auth_errors_are_not_bypassed(self):
+        for status, response, expected in [(503, {'response': 'delivery_disabled'}, 'out_bound_delivery_disabled'),
+                                           (200, {'result': 'fail', 'response': 'fail'}, 'out_bound_request_rejected')]:
+            result = request_tool.execute(SMS | {'action': 'send'}, {}, inbound=lambda *_: (status, response))
+            self.assertEqual(result['outcome'], 'rejected')
+            self.assertEqual(result['error'], expected)
+            self.assertEqual(result['request_path'], '/out_bound')
+
+    def test_fixed_local_nginx_post_uses_normal_inbound_auth_no_test_override(self):
+        connection = MagicMock()
+        connection.getresponse.return_value.status = 200
+        connection.getresponse.return_value.read.return_value = b'{"result":"ok","response":"ok","karaden_status":"100","password":"not-public"}'
+        factory = MagicMock(return_value=connection)
+        settings = {'WEBLINK_INBOUND_ID': 'synthetic-id', 'WEBLINK_INBOUND_PASSWORD': 'synthetic-password'}
+        status, response = request_tool.post_out_bound(settings, {'class': 'K', 'mode': '2'}, factory)
+        factory.assert_called_once_with('127.0.0.1', 8080, timeout=20)
+        args = connection.request.call_args
+        self.assertEqual(args.args, ('POST', '/out_bound'))
+        self.assertEqual(json.loads(args.kwargs['body']), {'class': 'K', 'mode': '2', 'id': 'synthetic-id', 'password': 'synthetic-password'})
+        self.assertEqual(args.kwargs['headers'], {'Content-Type': 'application/json'})
+        self.assertNotIn('password', response)
+        connection.close.assert_called_once()
 
     def test_preview_accepts_eleven_and_large_token_sets_without_provider_calls(self):
         for count in [11, 1000]:
@@ -140,15 +174,6 @@ class SenderTests(unittest.TestCase):
             self.assertTrue(result['dry_run'])
             self.assertEqual(result['target_count'], count)
             self.assertEqual(result['results'], [])
-
-    def test_large_send_results_and_budget_are_not_limited_to_ten_targets(self):
-        data = {'outcome': 'incomplete', 'results': [{'target_index': i, 'outcome': 'rejected', 'http_status': 400, 'reason': 'BadDeviceToken'} for i in range(1000)]}
-        raw = json.dumps(data).encode()
-        self.assertGreater(len(raw), 65536)
-        with patch('notification_dashboard.subprocess.run', return_value=MagicMock(returncode=0, stdout=raw)) as run:
-            result = invoke_sender(APNS | {'action': 'send', 'expected_target_count': 1000})
-        self.assertEqual(len(result['results']), 1000)
-        self.assertGreater(run.call_args.kwargs['timeout'], 150)
 
     def test_invalid_loginid_refused_before_db_and_sms_maps_exact_input(self):
         reader = MagicMock()

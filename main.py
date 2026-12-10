@@ -15,7 +15,9 @@ import tornado.web
 from tornado.options import define, options
 from bson.objectid import ObjectId
 from runtime_config import required, delivery_enabled, validate_configuration, new_database, new_apns_client
+from pymongo.errors import PyMongoError
 from apns_client import APNsError
+from merchant_targets import ToolError, normalized_tokens, valid_loginid, merchant_fingerprint
 
 class BaseHandler(tornado.web.RequestHandler):
 
@@ -70,9 +72,9 @@ class BaseHandler(tornado.web.RequestHandler):
         apple_notif_token = apple_notif_token.replace(' ', '')
         return apple_notif_token
 
-    def asyncPushToiPad(self, token, record_id, sound_setting, status):
+    def asyncPushToiPad(self, token, record_id, sound_setting, status, message_text=None):
         if token != '':
-            thread = threading.Thread(target=self.pushMsgToiPad2, args=(token, record_id, sound_setting, status))
+            thread = threading.Thread(target=self.pushMsgToiPad2, args=(token, record_id, sound_setting, status, message_text))
             thread.start()
 
     def getValueWithKey(self, obj, keyname, default_value):
@@ -85,7 +87,7 @@ class BaseHandler(tornado.web.RequestHandler):
             result = ''
         return result
 
-    def pushMsgToiPad2(self, token, record_id, sound_setting, status_code):
+    def pushMsgToiPad2(self, token, record_id, sound_setting, status_code, message_text=None):
         logging.info('-----------------------##################### HTTP/2でOAへプッシュ開始 #####################')
         pushstatus = ''
         if token == '':
@@ -110,6 +112,8 @@ class BaseHandler(tornado.web.RequestHandler):
                     sendmessage = 'お客様によるキャンセル'
                 if status_code == '101010101010':
                     sendmessage = 'HTTP/2によるプッシュ送信テスト'
+                if message_text is not None:
+                    sendmessage = message_text
                 client = new_apns_client('OA', False)
                 token = self.convertGoodToken(token)
                 try:
@@ -158,7 +162,7 @@ class OutBoundHandler(BaseHandler):
             json = simplejson.loads(self.request.body)
             if not isinstance(json, dict):
                 raise ValueError('Request must be an object')
-            if any((not isinstance(json.get(key, ''), str) for key in ['id', 'password', 'class', 'mode', 'title', 'body', 'order_id', 'orderstatus_flg'])):
+            if any((not isinstance(json.get(key, ''), str) for key in ['id', 'password', 'class', 'mode', 'title', 'body', 'order_id', 'orderstatus_flg', 'merchant_loginid', 'recipient_fingerprint'])):
                 raise ValueError('Invalid field type')
             targets = json.get('distribution_list', [])
             if not isinstance(targets, list):
@@ -185,6 +189,9 @@ class OutBoundHandler(BaseHandler):
         order_id = self.getValueWithKey(json, 'order_id', '')
         orderstatus_flg = self.getValueWithKey(json, 'orderstatus_flg', '')
         distribution_list = self.getValueWithKey(json, 'distribution_list', [])
+        merchant_loginid = self.getValueWithKey(json, 'merchant_loginid', '')
+        recipient_fingerprint = self.getValueWithKey(json, 'recipient_fingerprint', '')
+        notification_target_count = None
         return_class = msg_class
         return_mode = mode
         karaden_status, karaden_message_id = ('', '')
@@ -219,7 +226,7 @@ class OutBoundHandler(BaseHandler):
                         if body == '':
                             logging.info(u'1002 - 送信メッセージが未設定のためエラー')
                             return_response = '1002'
-                        elif len(distribution_list) == 0:
+                        elif len(distribution_list) == 0 and not (return_class == 'A' and mode == '2' and title == 'TO_OA_MESSAGE' and merchant_loginid):
                             logging.info(u'1005 - 配列リストが未設定のためエラー')
                             return_response = '1005'
                     if return_response == '':
@@ -227,7 +234,19 @@ class OutBoundHandler(BaseHandler):
                         if return_class == 'A':
                             if title == 'TO_OA_MESSAGE':
                                 logging.info(u'OAへのAPNsプッシュ送信を行います')
-                                self.sendAPNsMessageForOA(order_id, orderstatus_flg)
+                                if mode == '2' and merchant_loginid:
+                                    try:
+                                        notification_target_count = self.sendAPNsMessageToMerchant(merchant_loginid, body, recipient_fingerprint)
+                                    except ToolError as error:
+                                        self.set_status(409 if str(error) in {'merchant_targets_changed_preview_again', 'merchant_loginid_not_unique'} else 400)
+                                        self.write({'result': 'fail', 'response': str(error), 'return_class': msg_class, 'mode': mode})
+                                        return
+                                    except PyMongoError:
+                                        self.set_status(503)
+                                        self.write({'result': 'fail', 'response': 'merchant_lookup_failed', 'return_class': msg_class, 'mode': mode})
+                                        return
+                                else:
+                                    self.sendAPNsMessageForOA(order_id, orderstatus_flg)
                             elif title == 'TO_OA_MESSAGE_SILENT':
                                 logging.info(u'OAへのサイレントAPNsプッシュ送信を行います')
                                 thread = threading.Thread(target=self.executeSilentPushToiPad, args=(distribution_list, 'default'))
@@ -249,6 +268,8 @@ class OutBoundHandler(BaseHandler):
                 return_response = '1000'
         return_process_date = datetime.datetime.now().strftime('%Y/%m/%d %H:%M:%S')
         alldata = {'result': return_result, 'response': return_response, 'return_class': return_class, 'mode': return_mode, 'process_date': return_process_date, 'karaden_status': karaden_status, 'karaden_message_id': karaden_message_id}
+        if notification_target_count is not None:
+            alldata['notification_target_count'] = notification_target_count
         postdata = simplejson.dumps(alldata)
         self.set_header('Content-Type', 'application/json; charset=UTF-8')
         return self.write(postdata)
@@ -276,6 +297,33 @@ class OutBoundHandler(BaseHandler):
                 sound_setting = self.getValueWithKey(m_DB, 'sound_setting', '1')
                 for m in target_apple_notif_tokens:
                     self.asyncPushToiPad(m, real_order_record_id, sound_setting, orderstatus_flg)
+
+    def sendAPNsMessageToMerchant(self, loginid, message_text, expected_fingerprint=''):
+        """Mode 2 OA notification by merchant loginid, using the regular OA dispatcher."""
+        loginid = valid_loginid(loginid)
+        cursor = self.merchant_collection.find(
+            {'loginid': loginid}, {'_id': 0, 'apple_notif_token_array': 1, 'sound_setting': 1},
+            max_time_ms=3000,
+        ).limit(2)
+        try:
+            records = list(cursor)
+        finally:
+            cursor.close()
+        if not records:
+            raise ToolError('merchant_not_found')
+        if len(records) != 1:
+            raise ToolError('merchant_loginid_not_unique')
+        record = records[0]
+        tokens = normalized_tokens(record.get('apple_notif_token_array'), 1000)
+        sound = record.get('sound_setting', '1')
+        fingerprint = merchant_fingerprint(tokens, sound)
+        if expected_fingerprint and not hmac.compare_digest(expected_fingerprint.encode('utf-8'), fingerprint.encode('ascii')):
+            raise ToolError('merchant_targets_changed_preview_again')
+        # The existing 101010101010 OA code is for a visible notification test.
+        # No order record is created or changed; both OA routes use the same sender.
+        for token in tokens:
+            self.asyncPushToiPad(token, '', sound, '101010101010', message_text)
+        return len(tokens)
 
     def sendFireBaseMessage(self, mode, title, body, order_id, orderstatus_flg, distribution_list):
         FIREBASE_SERVER_KEY = required('FIREBASE_SERVER_KEY')
